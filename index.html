@@ -2447,6 +2447,10 @@
     .chan-opt:disabled { cursor: default; color: var(--text-faint); }
     .chan-opt.is-correct { background: var(--yes-bg); color: var(--yes-fg); border-color: var(--yes-bg); font-weight: 600; }
     .chan-opt.is-wrong { background: var(--no-bg); color: var(--no-fg); text-decoration: line-through; }
+    .game-opt.is-placed { border-color: var(--text); font-weight: 600; }
+    .game-n { font-variant-numeric: tabular-nums; }
+    .game .game-after { margin: 16px 0 0; line-height: 1.5; font-weight: 500; }
+    .game .game-how { margin-top: 14px; }
     .chan-reveal {
       align-self: flex-start; padding: 11px 18px; border-radius: var(--radius-pill);
       border: 1px solid var(--border-strong); background: transparent; cursor: pointer;
@@ -2627,7 +2631,7 @@
 
   <button class="btn-scroll btn-flow" id="btn-flow">
     <span class="btn-scroll-label" id="flow-label">Today's five</span>
-    <span class="btn-scroll-sub" id="flow-sub">three cards, a step on a journey, something new</span>
+    <span class="btn-scroll-sub" id="flow-sub">a few cards, a step on a journey, something new</span>
   </button>
 
   <button class="btn-capture" id="btn-add-menu">
@@ -12476,8 +12480,9 @@ function wanderSet(open) {
 })();
 
 // ── Today's Five ──────────────────────────────────────────────────────────
-// A sitting that ends (Nate, 2026-11-27). Three flashcards, one step on a
-// journey, one new arrival, then a card that says so. No count of what is
+// A sitting that ends (Nate, 2026-11-27). Flashcards, a game when a followed
+// topic has one (2026-11-29), one step on a journey, one new arrival, then a
+// card that says so. No count of what is
 // owed anywhere: the rail shows which of the five is on screen. The plan is
 // made once at open and never restocked, so "done" is a real state.
 //   cards    two that are due, one Re-meet off the shelf
@@ -12526,6 +12531,7 @@ async function fivePlan() {
   try { await kindSortUnsorted(false); } catch (e) {}
   try { await shelfSweep(); } catch (e) {}
   const leadId = fiveLead; fiveLead = null;
+  try { await journeySetlist1129(); } catch (e) {}
   const [due, shelf, step, lead] = await Promise.all([
     srsGetDue().catch(() => []),
     shelfGet(FIVE_SIZE).catch(() => []),
@@ -12553,7 +12559,12 @@ async function fivePlan() {
     cards.push(lead);
   }
   const arrival = arrivals.find(c => !has(c)) || null;
-  const body = FIVE_SIZE - (step ? 1 : 0) - (arrival ? 1 : 0);   // card slots before the arrival
+  // One slot is a game when a followed topic has a set (jrnyNextStep has
+  // already loaded the channels, so this reads the cache).
+  let game = null;
+  try { game = gameDeal(await chanLoad()); } catch (e) {}
+  if (five !== mine || !feedOpen || !flowFive()) return;
+  const body = FIVE_SIZE - (step ? 1 : 0) - (arrival ? 1 : 0) - (game ? 1 : 0);   // card slots before the arrival
   take(regular, body - 1 - cards.length);                         // keep one slot for a Re-meet
   take(remeet, Math.min(1, body - cards.length));
   take(regular, body - cards.length);
@@ -12562,6 +12573,7 @@ async function fivePlan() {
 
   const cardItem = c => ({ slug: 'due-card', data: c, key: 'due-card:' + c.id });
   const items = cards.map(cardItem);
+  if (game) items.splice(Math.min(2, items.length), 0, game);
   if (step) items.splice(Math.min(3, items.length), 0, step);
   if (arrival) items.push(cardItem(arrival));
   items.forEach((it, i) => { it._five = i; feedDueSeen.add(it.key); });
@@ -12576,6 +12588,342 @@ async function fivePlan() {
   try { ladderWarmQueue(cards.filter(c => !c._peek)); } catch (e) {}
   feedFill();
   flowRenderRail();
+}
+
+// ── Games ─────────────────────────────────────────────────────────────────
+// One slot of the Five is a game (Nate, 2026-11-29): a question dealt from a
+// fixed list, never from a model, so it cannot be wrong. A set deals only when
+// its `when` says the topic is being followed. The first set is the US
+// presidents: who held office in a year, during an event, right before or
+// after someone, and four to put in order. Misses weight what is dealt next
+// (localStorage, this device); nothing here touches a flashcard's schedule.
+//
+// Terms are Wikidata (Q11696, fetched 2026-11-29) with full dates, so an event
+// is matched to a president by date and never by memory. Add the next
+// president here when there is one.
+const GAME_PRESIDENTS = [
+  [1,'George Washington','1789-04-30','1797-03-04'],[2,'John Adams','1797-03-04','1801-03-04'],
+  [3,'Thomas Jefferson','1801-03-04','1809-03-04'],[4,'James Madison','1809-03-04','1817-03-04'],
+  [5,'James Monroe','1817-03-04','1825-03-04'],[6,'John Quincy Adams','1825-03-04','1829-03-04'],
+  [7,'Andrew Jackson','1829-03-04','1837-03-04'],[8,'Martin Van Buren','1837-03-04','1841-03-04'],
+  [9,'William Henry Harrison','1841-03-04','1841-04-04'],[10,'John Tyler','1841-04-04','1845-03-04'],
+  [11,'James K. Polk','1845-03-04','1849-03-04'],[12,'Zachary Taylor','1849-03-04','1850-07-09'],
+  [13,'Millard Fillmore','1850-07-09','1853-03-04'],[14,'Franklin Pierce','1853-03-04','1857-03-04'],
+  [15,'James Buchanan','1857-03-04','1861-03-04'],[16,'Abraham Lincoln','1861-03-04','1865-04-15'],
+  [17,'Andrew Johnson','1865-04-15','1869-03-04'],[18,'Ulysses S. Grant','1869-03-04','1877-03-04'],
+  [19,'Rutherford B. Hayes','1877-03-04','1881-03-04'],[20,'James A. Garfield','1881-03-04','1881-09-19'],
+  [21,'Chester A. Arthur','1881-09-19','1885-03-04'],[22,'Grover Cleveland','1885-03-04','1889-03-04'],
+  [23,'Benjamin Harrison','1889-03-04','1893-03-04'],[24,'Grover Cleveland','1893-03-04','1897-03-04'],
+  [25,'William McKinley','1897-03-04','1901-09-14'],[26,'Theodore Roosevelt','1901-09-14','1909-03-04'],
+  [27,'William Howard Taft','1909-03-04','1913-03-04'],[28,'Woodrow Wilson','1913-03-04','1921-03-04'],
+  [29,'Warren G. Harding','1921-03-04','1923-08-02'],[30,'Calvin Coolidge','1923-08-02','1929-03-04'],
+  [31,'Herbert Hoover','1929-03-04','1933-03-04'],[32,'Franklin D. Roosevelt','1933-03-04','1945-04-12'],
+  [33,'Harry S. Truman','1945-04-12','1953-01-20'],[34,'Dwight D. Eisenhower','1953-01-20','1961-01-20'],
+  [35,'John F. Kennedy','1961-01-20','1963-11-22'],[36,'Lyndon B. Johnson','1963-11-22','1969-01-20'],
+  [37,'Richard Nixon','1969-01-20','1974-08-09'],[38,'Gerald Ford','1974-08-09','1977-01-20'],
+  [39,'Jimmy Carter','1977-01-20','1981-01-20'],[40,'Ronald Reagan','1981-01-20','1989-01-20'],
+  [41,'George H. W. Bush','1989-01-20','1993-01-20'],[42,'Bill Clinton','1993-01-20','2001-01-20'],
+  [43,'George W. Bush','2001-01-20','2009-01-20'],[44,'Barack Obama','2009-01-20','2017-01-20'],
+  [45,'Donald Trump','2017-01-20','2021-01-20'],[46,'Joe Biden','2021-01-20','2025-01-20'],
+  [47,'Donald Trump','2025-01-20',''],
+].map(r => ({ n: r[0], name: r[1], start: r[2], end: r[3] }));
+
+// [date, the question's tail after "Who was president ", what the note says]
+const GAME_PRES_EVENTS = [
+  ['1803-04-30', 'when the Louisiana Purchase was signed?', 'The Louisiana Purchase was signed in 1803.'],
+  ['1812-06-18', 'when the War of 1812 began?', 'War was declared in June 1812.'],
+  ['1820-03-06', 'when the Missouri Compromise passed?', 'The Missouri Compromise passed in 1820.'],
+  ['1830-05-28', 'when the Indian Removal Act was signed?', 'The Indian Removal Act was signed in 1830.'],
+  ['1846-04-25', 'when the Mexican-American War began?', 'The Mexican-American War began in 1846.'],
+  ['1850-09-09', 'when the Compromise of 1850 was signed?', 'It was signed in September 1850, two months after Taylor died.'],
+  ['1854-05-30', 'when the Kansas-Nebraska Act was signed?', 'The Kansas-Nebraska Act was signed in 1854.'],
+  ['1863-01-01', 'when the Emancipation Proclamation took effect?', 'It took effect on January 1, 1863.'],
+  ['1867-03-30', 'when the US bought Alaska?', 'Alaska was bought from Russia in 1867.'],
+  ['1869-05-10', 'when the transcontinental railroad was finished?', 'The golden spike went in in May 1869.'],
+  ['1882-05-06', 'when the Chinese Exclusion Act was signed?', 'The Chinese Exclusion Act was signed in 1882.'],
+  ['1890-07-02', 'when the Sherman Antitrust Act was signed?', 'The Sherman Antitrust Act was signed in 1890.'],
+  ['1894-05-11', 'during the Pullman Strike?', 'The Pullman Strike was in 1894.'],
+  ['1898-04-21', 'during the Spanish American War?', 'The Spanish American War was fought in 1898.'],
+  ['1904-05-04', 'when the US started building the Panama Canal?', 'US construction began in 1904.'],
+  ['1912-04-15', 'when the Titanic sank?', 'The Titanic sank in April 1912.'],
+  ['1917-04-06', 'when the US entered World War I?', 'The US declared war in April 1917.'],
+  ['1925-07-10', 'during the Scopes trial?', 'The Scopes trial was in July 1925.'],
+  ['1929-10-29', 'when the stock market crashed in 1929?', 'Black Tuesday was October 29, 1929.'],
+  ['1941-12-07', 'when Pearl Harbor was attacked?', 'Pearl Harbor was attacked on December 7, 1941.'],
+  ['1945-08-06', 'when the atomic bomb was dropped on Hiroshima?', 'Hiroshima was August 6, 1945, four months after Roosevelt died.'],
+  ['1950-06-25', 'when the Korean War began?', 'The Korean War began in June 1950.'],
+  ['1954-05-17', 'when Brown v. Board of Education was decided?', 'Brown v. Board was decided in 1954.'],
+  ['1962-10-16', 'during the Cuban Missile Crisis?', 'The Cuban Missile Crisis was October 1962.'],
+  ['1964-07-02', 'when the Civil Rights Act was signed?', 'The Civil Rights Act was signed in July 1964.'],
+  ['1969-07-20', 'when Apollo 11 landed on the Moon?', 'Apollo 11 landed in July 1969.'],
+  ['1975-04-30', 'when Saigon fell?', 'Saigon fell in April 1975.'],
+  ['1979-11-04', 'when the Iran hostage crisis began?', 'The hostages were taken in November 1979.'],
+  ['1986-01-28', 'when the Challenger was lost?', 'Challenger was lost in January 1986.'],
+  ['1989-11-09', 'when the Berlin Wall fell?', 'The Berlin Wall fell in November 1989.'],
+  ['1994-01-01', 'when NAFTA took effect?', 'NAFTA took effect on January 1, 1994.'],
+  ['2001-09-11', 'on September 11, 2001?', 'The attacks were in his first year.'],
+  ['2010-03-23', 'when the Affordable Care Act was signed?', 'The Affordable Care Act was signed in 2010.'],
+];
+
+function gameShuffle(a) {
+  a = a.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function gameOrd(n) {
+  const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+function gamePresOn(date) {
+  return GAME_PRESIDENTS.find(p => p.start <= date && (!p.end || date < p.end)) || null;
+}
+function gamePresLine(p) {
+  return p.name + ', ' + gameOrd(p.n) + ', ' + p.start.slice(0, 4) + ' to ' + (p.end ? p.end.slice(0, 4) : 'now') + '.';
+}
+function gameMisses() { try { return JSON.parse(localStorage.getItem('break_game_pres') || '{}') || {}; } catch (e) { return {}; } }
+function gameScore(ns, right) {
+  const m = gameMisses();
+  (ns || []).forEach(n => { m[n] = Math.max(0, Math.min(4, (m[n] || 0) + (right ? -1 : 1))); if (!m[n]) delete m[n]; });
+  try { localStorage.setItem('break_game_pres', JSON.stringify(m)); } catch (e) {}
+}
+// A president to ask about: ones missed lately come up more often.
+function gamePickPres(ok) {
+  const m = gameMisses();
+  const pool = GAME_PRESIDENTS.filter(ok || (() => true));
+  let total = 0;
+  const w = pool.map(p => { const x = 1 + 2 * (m[p.n] || 0); total += x; return x; });
+  let r = Math.random() * total;
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
+  return pool[pool.length - 1] || null;
+}
+// Three wrong names from the neighbours in office, which are the tempting ones.
+function gamePresOptions(p, avoid) {
+  const names = [];
+  const skip = new Set([p.name].concat(avoid || []));
+  for (let d = 1; names.length < 3 && d < GAME_PRESIDENTS.length; d++) {
+    for (const q of [GAME_PRESIDENTS[p.n - 1 - d], GAME_PRESIDENTS[p.n - 1 + d]]) {
+      if (q && !skip.has(q.name) && names.length < 3) { names.push(q.name); skip.add(q.name); }
+    }
+  }
+  const options = gameShuffle([p.name].concat(names));
+  return { options, answer: options.indexOf(p.name) };
+}
+const GAME_PRES_TWICE = new Set(['Grover Cleveland', 'Donald Trump']);
+const GAME_MAKERS = {
+  year() {
+    // A year wholly inside one term, so there is exactly one right answer.
+    const p = gamePickPres(x => Number((x.end || localDateStr()).slice(0, 4)) - Number(x.start.slice(0, 4)) >= 2);
+    if (!p) return null;
+    const a = Number(p.start.slice(0, 4)) + 1, z = Number((p.end || localDateStr()).slice(0, 4)) - 1;
+    const y = a + Math.floor(Math.random() * (z - a + 1));
+    return Object.assign({ type: 'pick', q: 'Who was president in ' + y + '?', note: gamePresLine(p), ns: [p.n] }, gamePresOptions(p));
+  },
+  event() {
+    const m = gameMisses();
+    const evs = GAME_PRES_EVENTS.map(e => ({ e, p: gamePresOn(e[0]) })).filter(x => x.p);
+    const heavy = evs.filter(x => m[x.p.n]);
+    const from = heavy.length && Math.random() < 0.5 ? heavy : evs;
+    const x = from[Math.floor(Math.random() * from.length)];
+    if (!x) return null;
+    return Object.assign({ type: 'pick', q: 'Who was president ' + x.e[1], note: x.e[2] + ' ' + gamePresLine(x.p), ns: [x.p.n] }, gamePresOptions(x.p));
+  },
+  neighbour() {
+    const after = Math.random() < 0.5;
+    const x = gamePickPres(p => !GAME_PRES_TWICE.has(p.name) && GAME_PRESIDENTS[p.n - 1 + (after ? 1 : -1)]);
+    if (!x) return null;
+    const ans = GAME_PRESIDENTS[x.n - 1 + (after ? 1 : -1)];
+    const first = after ? x : ans, second = after ? ans : x;
+    return Object.assign({
+      type: 'pick', q: 'Who came right ' + (after ? 'after' : 'before') + ' ' + x.name + '?',
+      note: first.name + ' (' + first.start.slice(0, 4) + '), then ' + second.name + ' (' + second.start.slice(0, 4) + ').',
+      ns: [ans.n],
+    }, gamePresOptions(ans, [x.name]));
+  },
+  order() {
+    // Four from a stretch of eight, so the order is a real question. Anyone
+    // who served twice is left out: he has no single place in the line.
+    const once = GAME_PRESIDENTS.filter(p => !GAME_PRES_TWICE.has(p.name));
+    const at = Math.floor(Math.random() * (once.length - 7));
+    const four = gameShuffle(once.slice(at, at + 8)).slice(0, 4);
+    const right = four.slice().sort((a, b) => a.n - b.n);
+    return {
+      type: 'order', q: 'Put these four in order, earliest first.',
+      options: four.map(p => p.name), order: right.map(p => four.indexOf(p)),
+      note: right.map(p => p.name + ' (' + p.start.slice(0, 4) + ')').join(', then ') + '.',
+      ns: four.map(p => p.n),
+    };
+  },
+};
+const GAME_SETS = [{
+  id: 'presidents', chip: 'Presidents',
+  when: chans => (chans || []).some(c => c.status === 'following' && /president/i.test(c.name || '')),
+  deal: () => {
+    const kinds = ['year', 'event', 'event', 'neighbour', 'order'];
+    const made = GAME_MAKERS[kinds[Math.floor(Math.random() * kinds.length)]]();
+    return made || GAME_MAKERS.event();
+  },
+}];
+// The item for the Five's game slot, or null when no followed topic has a set.
+function gameDeal(chans) {
+  const sets = GAME_SETS.filter(s => { try { return s.when(chans); } catch (e) { return false; } });
+  if (!sets.length) return null;
+  const set = sets[Math.floor(Math.random() * sets.length)];
+  let d = null;
+  try { d = set.deal(); } catch (e) {}
+  if (!d) return null;
+  d.set = set.id; d._chip = set.chip;
+  return { slug: 'game', data: d, key: 'game:' + set.id + ':' + Date.now() };
+}
+
+FEED_NAMES['game'] = 'Game';
+DEEPER_SLUGS_SKIP.add('game');
+FLOW_ONLY.add('game');
+CARD_SPECS['game'] = {
+  slug: 'game',
+  sourceOnly: true,
+  noOpen: true,
+  render: (d) => '<div class="ai-single game" data-no-flip data-game-type="' + esc(d.type) + '">' +
+    '<div class="main-text chan-q">' + esc(d.q) + '</div>' +
+    '<div class="chan-opts">' + d.options.map((o, i) =>
+      '<button class="chan-opt game-opt" data-game-opt="' + i + '"><span class="game-n"></span>' + esc(o) + '</button>').join('') + '</div>' +
+    (d.type === 'order' ? '<div class="due-hint game-how">tap them in order; tap one again to take it back</div>' : '') +
+    '<div class="cq-verdict game-after" hidden></div>' +
+  '</div>',
+  renderBack: (d) => '<div class="feed-back-kind">' + esc(d._chip || 'Game') + '</div>',
+};
+
+function gameFinish(item, d, right, marks) {
+  item.dataset.answered = '1';
+  item.querySelectorAll('.game-opt').forEach((b, i) => {
+    b.disabled = true;
+    if (marks[i]) b.classList.add(marks[i]);
+  });
+  const how = item.querySelector('.game-how');
+  if (how) how.remove();
+  const after = item.querySelector('.game-after');
+  if (after) { after.textContent = (right ? 'Right. ' : 'Not quite. ') + d.note; after.hidden = false; }
+  gameScore(d.ns, right);
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-game-opt]');
+  if (!btn) return;
+  const item = btn.closest('.feed-item');
+  const d = item && item._item && item._item.data;
+  if (!d || item.dataset.answered) return;
+  const i = Number(btn.dataset.gameOpt);
+  if (d.type === 'pick') {
+    const marks = {};
+    marks[d.answer] = 'is-correct';
+    if (i !== d.answer) marks[i] = 'is-wrong';
+    gameFinish(item, d, i === d.answer, marks);
+    return;
+  }
+  // Order: taps build the sequence; tapping a placed one takes it and the
+  // ones after it back.
+  const picks = item._gamePicks || (item._gamePicks = []);
+  const at = picks.indexOf(i);
+  if (at !== -1) picks.length = at; else picks.push(i);
+  item.querySelectorAll('.game-opt').forEach((b, k) => {
+    const p = picks.indexOf(k);
+    b.classList.toggle('is-placed', p !== -1);
+    b.querySelector('.game-n').textContent = p === -1 ? '' : (p + 1) + '. ';
+  });
+  if (picks.length < d.options.length) return;
+  const marks = {};
+  let right = true;
+  picks.forEach((opt, pos) => { const ok = d.order[pos] === opt; if (!ok) right = false; marks[opt] = ok ? 'is-correct' : 'is-wrong'; });
+  gameFinish(item, d, right, marks);
+});
+
+// ── Journey changes asked for by name (2026-11-29) ────────────────────────
+// Nate dropped five journeys and asked for three. There is no database access
+// from where this was written, so the change rides in with the app and runs
+// once per device, as him: the marker journey below is one only he has, and
+// every step checks what is already there, so a second device does nothing.
+// Dropping = what Unfollow does, plus the course is archived (not deleted).
+// The syllabi are fixed here; lessons are still written lazily, one at a time.
+const JOURNEY_DROP = ['How borders get drawn', 'How American power works', 'The tree of life', 'Latin and Greek roots', 'Language families'];
+const JOURNEY_ADD = [{
+  title: 'The Sun and space', shape: 'process',
+  summary: 'How the Sun works, what it does to Earth, and how the rest of the sky fits around it.',
+  capstonePrompt: 'Explain how the Sun makes its light, what reaches Earth, and how a star like it ends.',
+  units: [
+    ['Why the Sun shines', 'Fusion in the core: hydrogen to helium, mass to light'],
+    ['A photon takes 100,000 years to get out', 'The crowded interior, and the layers light has to cross'],
+    ['Sunspots, flares and the 11-year cycle', 'A magnetic field that winds up and snaps'],
+    ['The solar wind', 'What the Sun throws at us, and why Earth keeps its air when Mars did not'],
+    ['Auroras', 'Where they come from and what each color means'],
+    ['Why planets orbit and do not fall in', 'Falling and missing: gravity plus sideways speed'],
+    ['Rocky inside, giants outside', 'How the solar system sorted itself by distance from the Sun'],
+    ['The Moon', 'Where it came from, tides, and why we see one face'],
+    ['How we know how far away anything is', 'Parallax, standard candles, redshift'],
+    ['How stars die', 'White dwarfs, supernovas, neutron stars, black holes'],
+    ['How the Sun ends', 'Five billion years out: red giant, then a white dwarf'],
+  ],
+}, {
+  title: 'How weather works', shape: 'process',
+  summary: 'The machine behind a forecast: heat, pressure, spin, water, and the storms they build.',
+  capstonePrompt: 'Explain why weather happens at all, and walk through how one storm forms and moves.',
+  units: [
+    ['Uneven heating is the engine', 'The equator gets more Sun than the poles, and air moves to even it out'],
+    ['Why warm air rises, and what pressure is', 'Density, and the weight of the air above you'],
+    ['Highs and lows', 'What the H and L on a map are doing, and the weather each brings'],
+    ['Why storms spin', 'The Coriolis effect, and why it reverses south of the equator'],
+    ['The jet stream', 'Why weather moves west to east, and what a dip in it does'],
+    ['How a cloud forms and why it rains', 'Cooling, dew point, and what a droplet needs to fall'],
+    ['Fronts', 'Where two air masses meet, cold versus warm, and what each feels like'],
+    ['Thunderstorms', 'Updrafts, charge, lightning and thunder'],
+    ['Tornadoes', 'What a supercell needs, and why the Plains get them'],
+    ['Hurricanes', 'A heat engine over warm water, and why they die on land'],
+    ['Nor\'easters and lake-effect snow', 'The two storms that shape a New York winter'],
+    ['How a forecast is made', 'Models, ensembles, and what a 40 percent chance of rain means'],
+  ],
+}, {
+  title: 'The Spanish American War', shape: 'chronology',
+  summary: 'How a revolt in Cuba became a four-month war that left the US with an overseas empire.',
+  capstonePrompt: 'Tell the story of 1898 from the Cuban revolt to the Philippines, and say what it changed.',
+  units: [
+    ['Cuba\'s long revolt against Spain', 'Thirty years of rebellion, and the camps that shocked Americans'],
+    ['Yellow journalism', 'Hearst, Pulitzer, and a circulation war that wanted a real one'],
+    ['The Maine explodes', 'Havana harbor, February 1898, and what likely happened'],
+    ['McKinley\'s reluctant road to war', 'A president who did not want it, and the Congress that did'],
+    ['Manila Bay', 'Dewey destroys a Spanish fleet in a morning, half a world from Cuba'],
+    ['The rush to Cuba', 'Volunteers, wool uniforms in the tropics, and disease as the real enemy'],
+    ['San Juan Hill and the Rough Riders', 'What happened, who was there, and what it made of Roosevelt'],
+    ['Santiago', 'Spain\'s Caribbean fleet runs for it and is destroyed'],
+    ['The Treaty of Paris', 'Cuba, Puerto Rico, Guam and 20 million dollars for the Philippines'],
+    ['The Philippine-American War', 'The longer, bloodier war that followed and is rarely taught'],
+    ['The anti-imperialists', 'Twain, Carnegie, and the argument over whether a republic can hold colonies'],
+    ['What 1898 made', 'A Pacific power, a canal, and a president named Roosevelt'],
+  ],
+}];
+const JOURNEY_MARK = 'Japan\'s western front';
+async function journeySetlist1129() {
+  const KEY = 'break_journeys_20261129';
+  if (!hasSession() || localStorage.getItem(KEY)) return;
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const [chans, courses] = await Promise.all([chanLoad(true), sbFetch('courses?select=id,title,status')]);
+  if (!Array.isArray(chans) || !Array.isArray(courses)) return;        // try again next open
+  if (!chans.some(c => same(c.name, JOURNEY_MARK))) { localStorage.setItem(KEY, 'skip'); return; }
+  for (const name of JOURNEY_DROP) {
+    for (const c of chans.filter(x => same(x.name, name))) {
+      await chanDelete(c.id);
+      if (c.course_id) await coUpdate(c.course_id, { status: 'archived' });
+    }
+  }
+  for (const j of JOURNEY_ADD) {
+    if (chans.some(c => same(c.name, j.title))) continue;
+    // A course with no journey is a run that stopped halfway: finish it.
+    let course = courses.find(c => same(c.title, j.title) && c.status === 'active');
+    if (!course) {
+      const plan = { title: j.title, shape: j.shape, summary: j.summary, capstonePrompt: j.capstonePrompt, source: null, canonical: false,
+        units: j.units.map(u => ({ title: u[0], one_line: u[1], facts: null })) };
+      course = await coCommitPlan(plan, null, null, null);
+    }
+    await chanCreate({ name: j.title, course_id: course.id, seeded_from: 'topic' });
+  }
+  localStorage.setItem(KEY, '1');
+  chanList = null; chanBuffer = []; chanQuietUntil = 0;
 }
 
 document.addEventListener('click', e => {
@@ -12632,7 +12980,7 @@ function flowUpdateHomeSub() {
   if (!el) return;
   const lab = document.getElementById('flow-label');
   if (lab) lab.textContent = flowOrder() === 'five' ? 'Today\'s five' : 'Flow';
-  if (flowOrder() === 'five') { el.textContent = 'three cards, a step on a journey, something new'; return; }
+  if (flowOrder() === 'five') { el.textContent = 'a few cards, a step on a journey, something new'; return; }
   const q = parseInt(document.getElementById('lul-count')?.textContent, 10) || 0;
   const c = parseInt(document.getElementById('srs-due-count')?.textContent, 10) || 0;
   const bits = [];

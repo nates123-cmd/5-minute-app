@@ -208,3 +208,113 @@ test('the mixed and in-sequence Flows are still there, one menu tap away', async
   await page.evaluate(() => document.getElementById('btn-flow-order').click());
   await expect(page.locator('#flow-order-label')).toHaveText('Five');
 });
+
+// ── Games and the 2026-11-29 journey change ─────────────────────────────────
+test('following the presidents puts a game in the third slot, and a pick is marked', async ({ page }) => {
+  await stubFive(page, { channels: ['US presidents'] });
+  await boot(page, '/');
+  await reachEnd(page);
+  const s = await page.evaluate(() => ({ mounted: feedMounted.slice(), total: five.total }));
+  expect(s.mounted).toEqual(['due-card', 'due-card', 'game', 'chan-unit', 'due-card', 'flow-mark']);
+  expect(s.total).toBe(5);
+  // Deal a known question into the mounted card and answer it wrong.
+  const out = await page.evaluate(() => {
+    const node = feedItems().find(n => n.dataset.slug === 'game');
+    const d = Object.assign({ set: 'presidents' }, GAME_MAKERS.year());
+    node._item.data = d;
+    node.querySelector('.feed-body').innerHTML = CARD_SPECS.game.render(d);
+    const wrong = d.options.findIndex((_, i) => i !== d.answer);
+    node.querySelectorAll('.game-opt')[wrong].click();
+    return {
+      right: node.querySelectorAll('.game-opt.is-correct').length,
+      wrongs: node.querySelectorAll('.game-opt.is-wrong').length,
+      after: node.querySelector('.game-after').textContent,
+      missed: Object.keys(JSON.parse(localStorage.getItem('break_game_pres'))).length,
+      answer: d.options[d.answer],
+    };
+  });
+  expect(out.right).toBe(1);
+  expect(out.wrongs).toBe(1);
+  expect(out.after).toContain('Not quite. ' + out.answer);
+  expect(out.missed).toBe(1);
+});
+
+test('no presidents journey, no game: the sitting is unchanged', async ({ page }) => {
+  await stubFive(page);
+  await boot(page, '/');
+  await reachEnd(page);
+  expect(await page.evaluate(() => feedMounted.includes('game'))).toBe(false);
+});
+
+test('every presidents question has one right answer that the term dates agree with', async ({ page }) => {
+  await stubFive(page);
+  await boot(page, '/');
+  const bad = await page.evaluate(() => {
+    const bad = [];
+    const byName = n => GAME_PRESIDENTS.filter(p => p.name === n);
+    // The list itself: 47 terms, each starting the day the last one ended.
+    if (GAME_PRESIDENTS.length !== 47) bad.push('count');
+    GAME_PRESIDENTS.forEach((p, i) => { if (p.n !== i + 1 || (i && GAME_PRESIDENTS[i - 1].end !== p.start)) bad.push('gap at ' + p.n); });
+    GAME_PRES_EVENTS.forEach(e => { if (!gamePresOn(e[0])) bad.push('event ' + e[0]); });
+    for (let k = 0; k < 400; k++) {
+      for (const kind of ['year', 'event', 'neighbour', 'order']) {
+        const d = GAME_MAKERS[kind]();
+        if (!d) { bad.push(kind + ' null'); continue; }
+        if (new Set(d.options).size !== 4) bad.push(kind + ' options ' + d.options.join('|'));
+        if (kind === 'year') {
+          const y = d.q.match(/\d{4}/)[0];
+          const holders = GAME_PRESIDENTS.filter(p => p.start.slice(0, 4) <= y && (!p.end || p.end.slice(0, 4) >= y));
+          if (holders.length !== 1 || holders[0].name !== d.options[d.answer]) bad.push('year ' + y);
+        }
+        if (kind === 'order') {
+          const ns = d.order.map(i => byName(d.options[i]));
+          if (ns.some(x => x.length !== 1)) bad.push('order twice');
+          else if (ns.some((x, i) => i && ns[i - 1][0].n >= x[0].n)) bad.push('order wrong');
+        }
+      }
+    }
+    return bad.slice(0, 5);
+  });
+  expect(bad).toEqual([]);
+});
+
+test('four taps in order finish the order game; a second tap takes one back', async ({ page }) => {
+  await stubFive(page, { channels: ['US presidents'] });
+  await boot(page, '/');
+  await reachEnd(page);
+  const out = await page.evaluate(() => {
+    const node = feedItems().find(n => n.dataset.slug === 'game');
+    const d = Object.assign({ set: 'presidents' }, GAME_MAKERS.order());
+    node._item.data = d; delete node.dataset.answered; node._gamePicks = null;
+    node.querySelector('.feed-body').innerHTML = CARD_SPECS.game.render(d);
+    const btn = i => node.querySelectorAll('.game-opt')[i];
+    const wrongFirst = d.order[1];
+    btn(wrongFirst).click();
+    const placed = btn(wrongFirst).textContent.startsWith('1. ');
+    btn(wrongFirst).click();
+    const cleared = !btn(wrongFirst).classList.contains('is-placed');
+    d.order.forEach(i => btn(i).click());
+    return { placed, cleared, right: node.querySelectorAll('.game-opt.is-correct').length, after: node.querySelector('.game-after').textContent };
+  });
+  expect(out.placed).toBe(true);
+  expect(out.cleared).toBe(true);
+  expect(out.right).toBe(4);
+  expect(out.after).toMatch(/^Right\. /);
+});
+
+test('the journey change drops the five named journeys, adds three, and runs once', async ({ page }) => {
+  await stubFive(page, { setlist: true, channels: ['How borders get drawn', 'Language families', 'Money and markets'] });
+  await boot(page, '/');
+  await page.waitForFunction(() => typeof five !== 'undefined' && five && five.planned);
+  const calls = await page.evaluate(() => window.__sb);
+  const dels = calls.filter(c => c.method === 'DELETE' && c.path.startsWith('channels'));
+  expect(dels.map(c => c.path).sort()).toEqual(['channels?id=eq.chx0', 'channels?id=eq.chx1']);
+  const archived = calls.filter(c => c.method === 'PATCH' && c.path.startsWith('courses') && JSON.parse(c.body).status === 'archived');
+  expect(archived.map(c => c.path).sort()).toEqual(['courses?id=eq.cx0', 'courses?id=eq.cx1']);
+  const made = calls.filter(c => c.method === 'POST' && c.path.startsWith('channels')).map(c => JSON.parse(c.body).name);
+  expect(made).toEqual(['The Sun and space', 'How weather works', 'The Spanish American War']);
+  expect(await page.evaluate(() => localStorage.getItem('break_journeys_20261129'))).toBe('1');
+  const before = calls.length;
+  await page.evaluate(() => journeySetlist1129());
+  expect(await page.evaluate(() => window.__sb.length)).toBe(before);
+});
