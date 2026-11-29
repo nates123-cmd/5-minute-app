@@ -1612,6 +1612,15 @@
       padding: calc(58px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));
     }
     .feed-face-back { transform: rotateY(180deg); }
+    /* backface-visibility alone isn't enough on iOS: .feed-body is a scroller,
+       WebKit gives it its own layer, and that layer ignores the face's hidden
+       backface — the front shows through the back, mirrored. So the turned-away
+       face is also faded out, switched at the moment the card is edge-on
+       (~0.08s into the eased turn). Opacity, not visibility: innerText still
+       has to read the front from the back. */
+    .feed-face { transition: opacity 0s 0.08s; }
+    .feed-item:not(.flipped) .feed-face-back,
+    .feed-item.flipped .feed-face-front { opacity: 0; }
     /* The hidden face keeps layout (innerText still reads) but must never
        swallow a tap meant for the face that's showing. */
     .feed-item:not(.flipped) .feed-face-back,
@@ -2306,7 +2315,8 @@
        to the next card (feedAdvancePast). No flip-back link on the way out. */
     /* Flat on the way out: no flip transition, and the fade is opacity only.
        Any transform inside a 3D-rotated face can render mirrored (iOS). */
-    .feed-item.is-spent .feed-flip { transition: none; }
+    .feed-item.is-spent .feed-flip,
+    .feed-item.is-spent .feed-face { transition: none; }
     .feed-item.is-spent .due-done { animation: spent-fade 0.9s ease forwards; }
     .feed-item.is-spent .feed-back-close { display: none; }
     @keyframes spent-fade {
