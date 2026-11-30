@@ -34,6 +34,25 @@ export function stubFive(page, opts = {}) {
     ];
     window.fetch = async (url, opts = {}) => {
       const u = String(url);
+      // The model proxy, only when a test asks for it (`claude: true`): a canned
+      // answer per kind of call, recorded in window.__ai.
+      if (u.includes('/functions/v1/claude') && o.claude) {
+        const body = JSON.parse(opts.body || '{}');
+        const sys = String(body.system || ''), last = String((body.messages || []).slice(-1)[0]?.content || '');
+        (window.__ai = window.__ai || []).push({ system: sys, messages: body.messages });
+        let out = {};
+        if (last.includes('Propose three things')) out = { topics: [
+          { q: 'Do you understand how a kettle whistles?', topic: 'why a kettle whistles' },
+          { q: 'Do you understand why a contrail forms?', topic: 'how a contrail forms' }] };
+        else if (last.includes('Write up the close')) out = {
+          learned: ['Steam squeezing through the small hole makes the sound, not the boiling.'],
+          cards: [{ front: 'What makes a kettle whistle?', back: 'Steam forced through a narrow gap sheds vortices at a steady pitch.' }],
+          wrong: ['The bubbles popping are what you hear.'] };
+        else if (sys.includes('work out how something works')) out = last.includes('Show me')
+          ? { verdict: 'na', reply: 'Steam is forced through a small hole. Think of blowing across a bottle.', wrong: '' }
+          : { verdict: 'half', reply: 'Half right. "Steam escaping" is the part you have. The fix: the pitch comes from the gap. Like blowing across a bottle. A wider gap would hum instead.', wrong: 'The whistle is the sound of the water boiling.' };
+        return json({ text: JSON.stringify(out) });
+      }
       if (!u.includes('/rest/v1/')) return json([]);
       const path = decodeURIComponent(u.split('/rest/v1/')[1]);
       const method = opts.method || 'GET';
@@ -44,6 +63,15 @@ export function stubFive(page, opts = {}) {
         if (path.includes('id=eq.')) return json([lead]);
         if (path.includes('select=id,front,back,source')) return json(due.concat(arrivals, shelf, [card('k0', { source: 'Cooking temps' }), card('b0', { source: 'book: The Lathe of Heaven' })]));
         if (path.includes('next_review=lte') && !path.includes('source=eq')) return json(due.concat(arrivals));
+        return json([]);
+      }
+      if (path.startsWith('card_threads')) {
+        if (method === 'GET') return json(path.includes('closed_at=not.is.null') ? (o.threads || []).filter(t => t.closed_at) : (o.threads || []));
+        return json([]);
+      }
+      if (path.startsWith('look_up_later')) {
+        if (method === 'GET') return json(o.lul || []);
+        if (method === 'POST') return json([Object.assign({ id: 'lul-new' }, JSON.parse(opts.body))]);
         return json([]);
       }
       if (path.startsWith('channels')) {

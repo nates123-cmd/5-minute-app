@@ -2144,6 +2144,42 @@
     .trail-row.road { padding-left: 18px; color: var(--text-faint); font-weight: 500; cursor: pointer; }
     .trail-foot { padding: 18px 0; font-size: 13px; color: var(--text-faint); }
     .ch-btn[data-ch-trail] { text-decoration: none; }
+    /* Work it out: he builds the model, the reply checks it. */
+    .work-offer { width: 100%; max-width: 300px; margin-top: 26px; text-align: left; }
+    .work-offer[hidden] { display: none; }
+    .work-label { font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
+    .work-q { margin: 6px 0 12px; font-family: var(--font-sans); font-weight: 700; font-size: 20px; line-height: 1.2; color: var(--text); }
+    .work-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .work-btn {
+      padding: 11px 14px; border: 1px solid var(--border-strong); background: none; color: var(--text);
+      font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .work-btn.is-fill { background: var(--accent); border-color: var(--accent); color: var(--ink-on); }
+    .work-btn:disabled { opacity: .5; cursor: default; }
+    .work-link {
+      background: none; border: 0; padding: 0; color: var(--text-muted); font-family: var(--font-sans);
+      font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+    }
+    .work-thread { display: flex; flex-direction: column; gap: 16px; padding: 8px 0 18px; }
+    .work-topic { font-family: var(--font-sans); font-weight: 700; font-size: 24px; line-height: 1.15; }
+    .work-hint { font-size: 14px; color: var(--text-faint); }
+    .work-acts { display: flex; gap: 20px; padding: 4px 0 14px; }
+    .work-ask {
+      position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end; margin-top: auto;
+      padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border);
+    }
+    .work-ask[hidden] { display: none; }
+    .work-ask textarea {
+      flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+      background: var(--surface); color: var(--text); font-family: var(--font-sans); font-size: 16px; line-height: 1.4;
+      outline: none; resize: none; max-height: 40vh;
+    }
+    .work-learned { font-family: var(--font-serif); font-weight: 600; font-size: 18px; line-height: 1.4; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .work-started { font-size: 14.5px; line-height: 1.45; color: var(--text-faint); padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .work-card { padding: 14px 0; border-bottom: 1px solid var(--border); }
+    .work-card .work-btns { margin-top: 10px; gap: 18px; }
+    .work-card.is-done { color: var(--text-faint); }
+    .work-section { margin-top: 26px; }
     /* Today's Five: the rail is five ticks, the last card is an ending. */
     .five-rail { display: inline-flex; gap: 5px; align-items: center; vertical-align: middle; }
     .five-rail i { display: block; width: 16px; height: 2px; background: var(--border-strong); }
@@ -2647,6 +2683,7 @@
       <button class="lib-row" id="lib-journeys"><span>Journeys</span><span class="lib-n" id="lib-journeys-n"></span></button>
       <button class="lib-row" id="lib-lookups"><span>Look-ups waiting</span><span class="lib-n" id="lib-lul-n"></span></button>
       <button class="lib-row" id="lib-dives"><span>Dives</span><span class="lib-n" id="lib-dd-n"></span></button>
+      <button class="lib-row" id="lib-work"><span>Work it out</span><span class="lib-n" id="lib-work-n"></span></button>
       <button class="lib-row dim" id="lib-wander" aria-expanded="false" aria-controls="home-wander"><span>Wander</span><span class="lib-n" id="lib-wander-n">›</span></button>
     </div>
   </div>
@@ -2971,6 +3008,19 @@
   <div id="ch-following"></div>
   <div class="ch-section-label">Suggested for you</div>
   <div id="ch-suggested"></div>
+</div>
+
+<!-- WORK IT OUT: he says how he thinks it works, the reply checks it -->
+<div id="screen-work" class="screen">
+  <div class="activity-header">
+    <button class="btn-back" id="work-back">←</button>
+    <span class="activity-title">Work it out</span>
+  </div>
+  <div id="work-body"></div>
+  <form class="work-ask" id="work-ask" hidden>
+    <textarea id="work-input" rows="2" placeholder="Say how you think it works. Rough is fine." autocomplete="off"></textarea>
+    <button type="submit" class="work-btn is-fill" id="work-send">Send</button>
+  </form>
 </div>
 
 <div id="screen-trail" class="screen">
@@ -12479,6 +12529,387 @@ function wanderSet(open) {
   document.addEventListener('screenchange', e => { if (e.detail === 'home') libRender(false); });
 })();
 
+// ── Work it out ───────────────────────────────────────────────────────────
+// Nate wants more conversations like the one he had about clouds (30 minutes;
+// he built the model, the other side checked it). The debrief of that chat
+// found what made it work: he was never asked a question, half his turns were
+// him restating his own model to be checked, one analogy beat a menu, numbers
+// landed only with a comparison, and replies ended on a kicker.
+//   opener  "Do you understand how ___ works?" phrased from something you can
+//           see (a kettle), offered on the Five's ending card and on its own
+//           library row. Chart it = you go first. Not yet, show me = it does.
+//   thread  you say your model; the reply opens on a verdict word, names what
+//           you got right in your words, gives one fix, one analogy, a kicker.
+//           You steer every turn. Park and Done are always there.
+//   close   "what you'd say you learned", in your phrasing, plus cards that
+//           are OFFERED (Keep / Edit / Skip, never saved without a tap). Each
+//           wrong model you held is kept on the thread.
+//   after   those wrong models are the wrong answers in a later game question.
+// Threads live in card_threads (card_slug 'work-out') with wrong_models,
+// learned and closed_at. Models are called only because you tapped or sent;
+// the topic list is one call a day, made behind a sitting and never awaited.
+// NOT the Crux prompt, which has never run live.
+//
+// WORK_RULES is reconstructed from the debrief's findings as handed over. The
+// debrief's own ten rules (its section 9) should replace this text verbatim
+// once the document is to hand.
+const WORK_SLUG = 'work-out';
+const WORK_TOPICS_KEY = 'break_work_topics';
+const WORK_RULES =
+  'Rules, every turn:\n'
+  + '1. Open with a verdict word and a full stop: "Right." "Mostly." "Half right." "Not quite." If he asked to be shown, or asked a plain question, open with the answer instead.\n'
+  + '2. Then name the parts he got right, using his own words for them.\n'
+  + '3. Give ONE fix: the single most important thing that is wrong or missing. Never a list of corrections.\n'
+  + '4. Give ONE analogy when it helps, physical and everyday. Never a menu of analogies.\n'
+  + '5. Every number comes with a comparison he can picture.\n'
+  + '6. End on a kicker: one short, surprising thing that follows from what was just said.\n'
+  + '7. Never ask him a question, and never suggest what to ask next. He steers.\n'
+  + '8. When he restates the model to check it, check that restatement. If it is right, say "Right." and add at most the kicker.\n'
+  + '9. Under 130 words. Plain prose in short paragraphs. No headings, bullets, bold or dashes used as asides. No praise beyond the verdict word.\n'
+  + '10. If something is uncertain or disputed, say so plainly.\n';
+
+let work = null;          // the open thread: { id, saved, q, topic, messages, wrong, learned, cards, closed, busy }
+let workClosed = [];      // closed threads, for the game slot
+let workOfferAt = 0;      // which of today's topics the offer is showing
+
+function workTopicsCached() {
+  try {
+    const c = JSON.parse(localStorage.getItem(WORK_TOPICS_KEY) || 'null');
+    return c && c.d === localDateStr() && Array.isArray(c.topics) ? c.topics : null;
+  } catch (e) { return null; }
+}
+let workTopicsBusy = null;
+// Three openers a day, from what he is following and has saved. One call.
+function workTopics() {
+  const cached = workTopicsCached();
+  if (cached) return Promise.resolve(cached);
+  if (!hasSession() || !navigator.onLine) return Promise.resolve([]);
+  if (workTopicsBusy) return workTopicsBusy;
+  workTopicsBusy = (async () => {
+    const [chans, cards, done] = await Promise.all([
+      chanLoad().catch(() => []),
+      libLoad(false).catch(() => []),
+      sbFetch('card_threads?card_slug=eq.' + WORK_SLUG + '&select=topic&order=updated_at.desc&limit=40').catch(() => []),
+    ]);
+    const following = (chans || []).filter(c => c.status === 'following').map(c => c.name);
+    const fronts = (cards || []).filter(c => cardKind(c) !== 'vocab').slice(0, 30).map(c => c.front);
+    const out = await callClaude(
+      'Propose three things for a curious adult to work out for himself: how something works, where there is a real '
+      + 'mechanism he could build a mental model of and be checked on.\n\n'
+      + (following.length ? 'Topics he is following: ' + following.join('; ') + '\n' : '')
+      + (fronts.length ? 'Things he has saved lately: ' + fronts.join('; ') + '\n' : '')
+      + ((done || []).length ? 'Already worked out, do not repeat: ' + done.map(d => d.topic).join('; ') + '\n' : '')
+      + '\nEach one must be phrased from something he can SEE or has handled (a kettle whistling, a contrail, a '
+      + 'sunburn, a fridge humming), never from a syllabus heading like "atmospheric convection". Draw two from his '
+      + 'topics above and one from ordinary life. Physical, biological, economic or historical mechanisms are all '
+      + 'fine. Nothing about self-improvement, habits or advice.\n'
+      + 'Return JSON only: {"topics":[{"q":"Do you understand how <thing> works?" (or "why <thing> happens?"), '
+      + '"topic":"<3 to 7 words naming it, lower case, no question mark, reads after the words You worked out>"}]}',
+      { max_tokens: 500 });
+    const topics = (Array.isArray(out && out.topics) ? out.topics : [])
+      .filter(t => t && typeof t.q === 'string' && t.q.trim() && typeof t.topic === 'string' && t.topic.trim())
+      .map(t => ({ q: t.q.trim().slice(0, 120), topic: t.topic.trim().slice(0, 80) })).slice(0, 3);
+    if (topics.length) { try { localStorage.setItem(WORK_TOPICS_KEY, JSON.stringify({ d: localDateStr(), topics })); } catch (e) {} }
+    return topics;
+  })().finally(() => { workTopicsBusy = null; });
+  return workTopicsBusy;
+}
+
+function workOfferHtml(topics) {
+  const t = topics[workOfferAt % topics.length];
+  return '<div class="work-label">Work it out</div>' +
+    '<div class="work-q">' + esc(t.q) + '</div>' +
+    '<div class="work-btns">' +
+      '<button class="work-btn is-fill" data-work-go="chart">Chart it</button>' +
+      '<button class="work-btn" data-work-go="show">Not yet, show me</button>' +
+      (topics.length > 1 ? '<button class="work-link" data-work-other="1">A different one</button>' : '') +
+    '</div>';
+}
+// Fill every mounted offer (the Five's ending card, the Work it out screen).
+function workOfferPaint() {
+  const topics = workTopicsCached() || [];
+  document.querySelectorAll('[data-work-offer]').forEach(el => {
+    el.hidden = !topics.length;
+    el.innerHTML = topics.length ? workOfferHtml(topics) : '';
+  });
+}
+
+async function workLoadClosed() {
+  if (!hasSession()) { workClosed = []; return; }
+  const rows = await sbFetch('card_threads?card_slug=eq.' + WORK_SLUG + '&closed_at=not.is.null'
+    + '&select=id,topic,card_text,wrong_models,learned&order=closed_at.desc&limit=30');
+  workClosed = rows || [];
+}
+const workList = v => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean);
+function workGamePool() {
+  return workClosed.map(t => ({ card_text: t.card_text, learned: workList(t.learned), wrong_models: workList(t.wrong_models) }))
+    .filter(t => t.learned.length && t.wrong_models.length);
+}
+
+// The library row: a fresh offer on top, then every thread so far.
+async function workOpenList() {
+  work = null;
+  showScreen('work');
+  document.getElementById('work-ask').hidden = true;
+  const body = document.getElementById('work-body');
+  body.innerHTML = '<div class="work-offer" data-work-offer hidden style="margin-top:8px;max-width:none"></div>' +
+    '<div class="work-section" id="work-past"><div class="lib-note">Loading…</div></div>';
+  workOfferPaint();
+  workTopics().then(workOfferPaint).catch(() => {});
+  const past = document.getElementById('work-past');
+  try {
+    const rows = await sbFetch('card_threads?card_slug=eq.' + WORK_SLUG
+      + '&select=id,topic,card_text,messages,wrong_models,learned,closed_at,updated_at&order=updated_at.desc&limit=60');
+    if (!document.getElementById('work-past')) return;
+    workListRows = rows || [];
+    past.innerHTML = workListRows.length
+      ? '<div class="lib-rows">' + workListRows.map((r, i) =>
+          '<button class="lib-row" data-work-open="' + i + '"><span>' + esc(r.topic || r.card_text || 'Untitled') + '</span>' +
+          '<span class="lib-n">' + esc(provDate(r.closed_at || r.updated_at)) + '</span></button>').join('') + '</div>'
+      : '<div class="lib-note">Nothing worked out yet. Pick one above and say how you think it works.</div>';
+  } catch (e) { past.innerHTML = '<div class="lib-note">Couldn\'t load your threads.</div>'; }
+}
+let workListRows = [];
+
+function workStart(t, mode) {
+  work = { id: crypto.randomUUID(), saved: false, q: t.q, topic: t.topic, messages: [], wrong: [], learned: [], cards: [], closed: false, busy: false };
+  showScreen('work');
+  workRender();
+  if (mode === 'show') workSend('Not yet. Show me how it works.', true);
+  else document.getElementById('work-input').focus();
+}
+function workResume(r) {
+  work = { id: r.id, saved: true, q: r.topic, topic: r.card_text || '', messages: Array.isArray(r.messages) ? r.messages : [],
+    wrong: workList(r.wrong_models), learned: workList(r.learned), cards: [], closed: !!r.closed_at, busy: false };
+  showScreen('work');
+  workRender();
+}
+
+function workRender() {
+  if (!work) return;
+  const body = document.getElementById('work-body');
+  const ask = document.getElementById('work-ask');
+  ask.hidden = work.closed;
+  let h = '<div class="work-thread"><div class="work-topic">' + esc(work.q) + '</div>';
+  if (!work.messages.length) h += '<div class="work-hint">Type it or dictate it. A few rough sentences is the right size.</div>';
+  h += work.messages.map(m => m.hidden ? '' :
+    '<div class="deeper-msg ' + (m.role === 'user' ? 'is-q' : 'is-a') + '">' + esc(m.content) + '</div>').join('');
+  if (work.busy) h += '<div class="deeper-msg is-a is-wait">' + (work.closing ? 'Writing it up…' : 'Checking…') + '</div>';
+  h += '</div>';
+  if (work.closed) h += workCloseHtml();
+  else if (!work.busy) h += '<div class="work-acts"><button class="work-link" data-work-act="done">Done</button>' +
+    '<button class="work-link" data-work-act="park">Park it for later</button></div>';
+  body.innerHTML = h;
+  if (!work.closed) window.scrollTo(0, document.body.scrollHeight);
+}
+
+function workCloseHtml() {
+  const sect = (label, inner) => inner ? '<div class="work-section"><div class="work-label">' + label + '</div>' + inner + '</div>' : '';
+  return sect('What you\'d say you learned', work.learned.map(s => '<div class="work-learned">' + esc(s) + '</div>').join('')) +
+    sect('Keep any of these?', work.cards.map((c, i) =>
+      '<div class="work-card' + (c.state ? ' is-done' : '') + '" data-work-card="' + i + '"><div class="shelf-front">' + esc(c.front) + '</div>' +
+      '<div class="shelf-back">' + esc(c.back) + '</div>' +
+      (c.state ? '<div class="due-prov">' + esc(c.state) + '</div>'
+        : '<div class="work-btns"><button class="work-link" data-work-card-act="keep">Keep</button>' +
+          '<button class="work-link" data-work-card-act="edit">Edit</button>' +
+          '<button class="work-link" data-work-card-act="skip">Skip</button></div>') + '</div>').join('')) +
+    sect('Where you started', work.wrong.map(s => '<div class="work-started">' + esc(s) + '</div>').join('')) +
+    '<div class="work-acts" style="margin-top:22px"><button class="work-link" data-work-act="back">Back to the library</button></div>';
+}
+
+function workSystem() {
+  return 'You are helping one curious adult work out how something works by building his own model of it. '
+    + 'He says what he thinks; you check it. This is his conversation, not a lesson.\n\n'
+    + 'What he is working out: "' + work.q + '"' + (work.topic ? ' (' + work.topic + ')' : '') + '\n\n'
+    + WORK_RULES
+    + '\nReturn JSON only, nothing around it: {"verdict":"right|mostly|half|not_quite|na",'
+    + '"reply":"<what he reads, following every rule>",'
+    + '"wrong":"<if he stated a mistaken belief this turn, that belief in one plain sentence as he would have put it; otherwise an empty string>"}';
+}
+// Assistant turns go back to the model in the shape it was asked to answer in.
+function workHistory() {
+  return work.messages.map(m => m.role === 'assistant'
+    ? { role: 'assistant', content: JSON.stringify({ verdict: m.verdict || 'na', reply: m.content, wrong: m.wrong || '' }) }
+    : { role: 'user', content: m.content });
+}
+function workParse(text) {
+  try {
+    const d = extractJson(String(text || '').trim());
+    if (d && typeof d.reply === 'string' && d.reply.trim()) {
+      return { content: d.reply.trim(), verdict: String(d.verdict || 'na'), wrong: typeof d.wrong === 'string' ? d.wrong.trim() : '' };
+    }
+  } catch (e) {}
+  const plain = String(text || '').trim();
+  return plain && plain[0] !== '{' ? { content: plain, verdict: 'na', wrong: '' } : null;
+}
+
+async function workSend(text, hidden) {
+  text = String(text || '').trim();
+  if (!work || !text || work.busy || work.closed) return;
+  const mine = work;
+  mine.messages.push(hidden ? { role: 'user', content: text, hidden: true } : { role: 'user', content: text });
+  mine.busy = true;
+  workRender();
+  try {
+    const res = await fetch(SB_URL + '/functions/v1/claude', {
+      method: 'POST',
+      headers: await claudeHeaders(),
+      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: workSystem(), messages: workHistory() }),
+    });
+    if (!res.ok) throw new Error('Claude proxy ' + res.status);
+    const data = await res.json();
+    const msg = workParse(typeof data.text === 'string' ? data.text : (data.content?.[0]?.text || ''));
+    if (!msg) throw new Error('empty');
+    mine.messages.push(Object.assign({ role: 'assistant' }, msg));
+    if (msg.wrong && !mine.wrong.some(w => w.toLowerCase() === msg.wrong.toLowerCase())) mine.wrong.push(msg.wrong);
+    mine.busy = false;
+    if (work === mine) workRender();
+    workSave(mine);
+  } catch (e) {
+    mine.messages.pop();
+    mine.busy = false;
+    if (work === mine) {
+      workRender();
+      if (!hidden) document.getElementById('work-input').value = text;
+      showToast(navigator.onLine ? 'Couldn\'t get a reply. Try again.' : 'Working it out needs a connection');
+    }
+  }
+}
+
+async function workSave(t = work) {
+  if (!t || !t.messages.length) return;
+  const fields = { messages: t.messages, wrong_models: t.wrong, learned: t.learned,
+    closed_at: t.closed ? (t.closedAt || (t.closedAt = new Date().toISOString())) : null, updated_at: new Date().toISOString() };
+  try {
+    if (!t.saved) {
+      t.saved = true;
+      await sbFetch('card_threads', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify({
+        id: t.id, card_key: 'work:' + t.id, card_slug: WORK_SLUG, topic: t.q, card_text: t.topic, ...fields }) });
+    } else {
+      await sbFetch('card_threads?id=eq.' + t.id, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify(fields) });
+    }
+  } catch (e) { /* still on screen; it just is not kept */ }
+}
+
+// Done: write up what he would say he learned, in his words, and offer cards.
+async function workClose() {
+  if (!work || work.busy || work.closed) return;
+  const mine = work;
+  const said = mine.messages.filter(m => m.role === 'user' && !m.hidden);
+  if (!said.length) {                       // he only read: nothing of his to write up
+    if (mine.messages.length) { mine.closed = true; workSave(mine); }
+    workOpenList();
+    return;
+  }
+  mine.busy = true; mine.closing = true;
+  workRender();
+  try {
+    const d = await callClaude(
+      'Below is a conversation in which a curious adult worked out "' + mine.q + '". HE is the one building the model; '
+      + 'the other voice only checked him.\n\n'
+      + mine.messages.map(m => (m.role === 'user' ? 'HIM: ' : 'CHECK: ') + m.content).join('\n\n')
+      + '\n\nWrite up the close. Return JSON only:\n'
+      + '{"learned":[2 to 4 sentences, first person, each one thing he would now say he learned. Use HIS vocabulary and '
+      + 'phrasing from his own turns wherever he had it right; do not upgrade his words into textbook terms],\n'
+      + '"cards":[1 to 3 flashcards of checkable facts or mechanisms from this, {"front":"a clean cue or short question",'
+      + '"back":"one or two plain sentences"}. Nothing motivational],\n'
+      + '"wrong":[each mistaken belief he held on the way, one plain sentence each, worded as he would have stated it '
+      + 'while he believed it. Empty if he held none]}',
+      { max_tokens: 900 });
+    mine.learned = workList(d && d.learned).slice(0, 4);
+    mine.cards = (Array.isArray(d && d.cards) ? d.cards : []).filter(c => c && c.front && c.back)
+      .map(c => ({ front: String(c.front).trim(), back: String(c.back).trim(), state: '' })).slice(0, 3);
+    workList(d && d.wrong).forEach(w => { if (!mine.wrong.some(x => x.toLowerCase() === w.toLowerCase())) mine.wrong.push(w); });
+  } catch (e) {
+    showToast('Couldn\'t write it up. The thread is saved.');
+  }
+  mine.busy = false; mine.closing = false; mine.closed = true;
+  if (work === mine) workRender();
+  await workSave(mine);
+  workLoadClosed().catch(() => {});
+}
+
+// A question nobody answered stays a question forever otherwise: research
+// only ever fired once, from the Add screen, with its errors swallowed. Fill
+// at most two unanswered ones a day, behind a sitting.
+function lulBackfill() {
+  if (!hasSession() || !navigator.onLine) return;
+  try { if (localStorage.getItem('break_lul_backfill') === localDateStr()) return; localStorage.setItem('break_lul_backfill', localDateStr()); } catch (e) {}
+  lulFetch().then(async rows => {
+    const empty = (rows || []).filter(r => r && r.id && r.question && !r.answer && !r.tl_dr).slice(0, 2);
+    for (const r of empty) await lulResearch(r.id, r.question);
+    if (empty.length) updateLulBadge();
+  }).catch(() => {});
+}
+
+document.addEventListener('click', async e => {
+  if (e.target.closest('#lib-work')) { workOpenList(); return; }
+  if (e.target.closest('#work-back')) { if (work && !work.closed && work.messages.length) workSave(work); if (work) workOpenList(); else showScreen('home'); return; }
+  if (e.target.closest('[data-work-other]')) { workOfferAt++; workOfferPaint(); return; }
+  const go = e.target.closest('[data-work-go]');
+  if (go) {
+    const topics = workTopicsCached() || [];
+    if (!topics.length) return;
+    workStart(topics[workOfferAt % topics.length], go.dataset.workGo);
+    return;
+  }
+  const open = e.target.closest('[data-work-open]');
+  if (open) { const r = workListRows[Number(open.dataset.workOpen)]; if (r) workResume(r); return; }
+  const act = e.target.closest('[data-work-act]');
+  if (act && work) {
+    const kind = act.dataset.workAct;
+    if (kind === 'done') { workClose(); return; }
+    if (kind === 'back') { workOpenList(); return; }
+    if (kind === 'park') {
+      act.disabled = true;
+      try {
+        const rows = await lulCreate(work.q);
+        const id = Array.isArray(rows) ? rows[0] && rows[0].id : rows && rows.id;
+        if (id) lulResearch(id, work.q);
+        updateLulBadge();
+        showToast('Parked in Look-ups');
+        workSave(work);
+        workOpenList();
+      } catch (err) { act.disabled = false; showToast('Couldn\'t park that'); }
+      return;
+    }
+  }
+  const ca = e.target.closest('[data-work-card-act]');
+  if (ca && work) {
+    const i = Number(ca.closest('[data-work-card]').dataset.workCard);
+    const c = work.cards[i];
+    if (!c || c.state) return;
+    const kind = ca.dataset.workCardAct;
+    const src = 'Worked out: ' + (work.topic || work.q);
+    if (kind === 'skip') { c.state = 'Skipped'; workRender(); return; }
+    if (kind === 'keep') {
+      ca.disabled = true;
+      try { await srsCreate(c.front, c.back, src); c.state = 'Kept'; libAt = 0; }
+      catch (err) { showToast('Couldn\'t save that card'); }
+      workRender();
+      return;
+    }
+    // Edit: the same preview every other offered card goes through. Saved only on its Save.
+    openRememberPreview({ kind: 'Work it out', rawFront: c.front, rawBack: c.back, srsSource: src,
+      onSaved: () => { c.state = 'Kept'; libAt = 0; if (work) workRender(); } }, c);
+  }
+});
+document.getElementById('work-ask')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const el = document.getElementById('work-input');
+  const text = el.value;
+  el.value = '';
+  workSend(text);
+});
+// Library count: how many you have worked out, never how many are waiting.
+document.addEventListener('screenchange', e => {
+  if (e.detail !== 'home' || !hasSession()) return;
+  sbCount('card_threads?card_slug=eq.' + WORK_SLUG + '&closed_at=not.is.null').then(n => {
+    const el = document.getElementById('lib-work-n');
+    if (el) el.textContent = n ? String(n) : '';
+  }).catch(() => {});
+});
+
 // ── Today's Five ──────────────────────────────────────────────────────────
 // A sitting that ends (Nate, 2026-11-27). Flashcards, a game when a followed
 // topic has one (2026-11-29), one step on a journey, one new arrival, then a
@@ -12512,6 +12943,9 @@ function fiveEndHtml(d) {
   return '<div class="ai-single flow-mark five-end">' +
     '<div class="main-text">' + esc(d.text) + '</div>' +
     '<div class="flow-next" data-five-tomorrow>' + esc(d.tomorrow || '') + '</div>' +
+    // Rendered with the card when today's topics are already in; workOfferPaint
+    // fills it later when they arrive after the card was mounted.
+    (() => { const t = workTopicsCached() || []; return '<div class="work-offer" data-work-offer data-no-flip' + (t.length ? '>' + workOfferHtml(t) : ' hidden>') + '</div>'; })() +
     '<div class="five-acts" data-no-flip>' +
       '<button class="five-act" data-five-more="1">Five more</button>' +
       '<button class="five-act" data-five-wander="1">Wander</button>' +
@@ -12532,6 +12966,9 @@ async function fivePlan() {
   try { await shelfSweep(); } catch (e) {}
   const leadId = fiveLead; fiveLead = null;
   try { await journeySetlist1129(); } catch (e) {}
+  workTopics().then(workOfferPaint).catch(() => {});   // the sixth, optional card: never awaited
+  lulBackfill();
+  await workLoadClosed().catch(() => {});
   const [due, shelf, step, lead] = await Promise.all([
     srsGetDue().catch(() => []),
     shelfGet(FIVE_SIZE).catch(() => []),
@@ -12588,6 +13025,7 @@ async function fivePlan() {
   try { ladderWarmQueue(cards.filter(c => !c._peek)); } catch (e) {}
   feedFill();
   flowRenderRail();
+  workOfferPaint();
 }
 
 // ── Games ─────────────────────────────────────────────────────────────────
@@ -12763,6 +13201,24 @@ const GAME_SETS = [{
     return made || GAME_MAKERS.event();
   },
 }];
+// Your own wrong turns as the wrong answers (2026-11-30). Once a Work it out
+// thread is closed it holds what you ended up with and what you believed on
+// the way. Nothing here is written for the game: both sides come from that
+// conversation, so the tempting option is one you actually held.
+GAME_SETS.push({
+  id: 'worked', chip: 'Worked out',
+  when: () => workGamePool().length > 0,
+  deal: () => {
+    const pool = workGamePool();
+    const t = pool[Math.floor(Math.random() * pool.length)];
+    const right = t.learned[Math.floor(Math.random() * t.learned.length)];
+    const options = gameShuffle([right].concat(gameShuffle(t.wrong_models).slice(0, 3)));
+    return {
+      type: 'pick', q: 'You worked out ' + (t.card_text || 'this') + '. Which of these is where you ended up?',
+      options, answer: options.indexOf(right), note: 'The rest are where you started.',
+    };
+  },
+});
 // The item for the Five's game slot, or null when no followed topic has a set.
 function gameDeal(chans) {
   const sets = GAME_SETS.filter(s => { try { return s.when(chans); } catch (e) { return false; } });
