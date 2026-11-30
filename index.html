@@ -12836,7 +12836,23 @@ function feedSetActive(el) {
 function feedSizeTrack() {
   const track = document.getElementById('feed-track');
   if (!track) return;
-  track.style.setProperty('--feed-h', track.clientHeight + 'px');
+  const h = track.clientHeight;
+  if (!h || h === feedTrackH) return;
+  // Keep the same card on screen when the cards change height (rotation).
+  const idx = feedTrackH ? Math.round(track.scrollTop / feedTrackH) : -1;
+  feedTrackH = h;
+  track.style.setProperty('--feed-h', h + 'px');
+  if (idx > 0) track.scrollTop = idx * h;
+}
+let feedTrackH = 0;
+// The window's resize event is not enough on iPad: it can fire before the
+// rotated layout lands (so the old height is measured again), and it does not
+// fire at all for some Split View / Stage Manager changes. Cards then stay
+// taller than the screen: centred copy sits low and a long card's end is
+// unreachable. Watch the track itself instead.
+if (window.ResizeObserver) {
+  const feedTrackEl = document.getElementById('feed-track');
+  if (feedTrackEl) new ResizeObserver(() => { if (feedOpen) feedSizeTrack(); }).observe(feedTrackEl);
 }
 
 function feedRenderFilters() {
