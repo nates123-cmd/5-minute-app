@@ -2,6 +2,9 @@
 export function stubFive(page, opts = {}) {
   return page.addInitScript((o) => {
     localStorage.setItem('break_flow_order', o.order || 'five');
+    // The 2026-11-29 journey change is keyed on this stub's own journey name;
+    // it stays out of the way unless a test asks for it.
+    if (!o.setlist) localStorage.setItem('break_journeys_20261129', '1');
     if (o.wander != null) localStorage.setItem('break_home_wander', o.wander);
     window.__sb = [];
     const json = (v) => new Response(JSON.stringify(v), {
@@ -43,7 +46,12 @@ export function stubFive(page, opts = {}) {
         if (path.includes('next_review=lte') && !path.includes('source=eq')) return json(due.concat(arrivals));
         return json([]);
       }
-      if (path.startsWith('channels')) return json(o.journey === false ? [] : [{ id: 'ch1', name: 'Japan\'s western front', course_id: 'c1', status: 'following', seeded_from: 'topic', weight: 1, last_shown_at: null }]);
+      if (path.startsWith('channels')) {
+        if (method !== 'GET') return json([{ id: 'chnew' }]);
+        const extra = (o.channels || []).map((n, i) => ({ id: 'chx' + i, name: n, course_id: 'cx' + i, status: 'following', seeded_from: 'topic', weight: 1, last_shown_at: null }));
+        return json((o.journey === false ? [] : [{ id: 'ch1', name: 'Japan\'s western front', course_id: 'c1', status: 'following', seeded_from: 'topic', weight: 1, last_shown_at: null }]).concat(extra));
+      }
+      if (path.startsWith('courses') && method === 'POST') return json([Object.assign({ id: 'cnew' + window.__sb.length }, JSON.parse(opts.body))]);
       if (path.startsWith('courses')) return json([{ id: 'c1', title: 'Japan\'s western front', shape: 'chronology', source: 'model', new_per_day: 2, status: 'active' }]);
       if (path.startsWith('course_units')) {
         if (method === 'POST') { const rows = JSON.parse(opts.body); return json(rows.map((r, i) => Object.assign({ id: 'side' + i, state: 'ready', built_at: null }, r))); }

@@ -200,6 +200,21 @@ The app had no way to end and opened on a countdown from 207, so it stopped bein
   grid; `break_home_wander`). A shelf (`#screen-shelf`) is a list; "Go through what
   needs a look" runs only its due and shelved cards through the Cards screen
   (`srsQueueOverride`), so browsing never writes an early grade.
+- **Games (2026-11-29).** One slot of the Five (the third) is a `game` card when a
+  followed topic has a set in `GAME_SETS` (`when(chans)` gates it; no set, no slot, the
+  sitting is as before). Questions come from fixed lists, never a model. The first set
+  is the US presidents: `GAME_PRESIDENTS` (Wikidata Q11696 with full term dates; add the
+  next president by hand) and `GAME_PRES_EVENTS` (a dated event is matched to a
+  president by date in `gamePresOn`, never by memory). `GAME_MAKERS` = `year`, `event`,
+  `neighbour`, `order` (tap four in order; a drag would fight the feed's swipe).
+  Cleveland and Trump are left out of `order` and are never the named man in
+  `neighbour`. Misses weight the next deal (`break_game_pres`, device-local); a game
+  never touches a flashcard's schedule. A new set = one `GAME_SETS` entry.
+- **`journeySetlist1129()`** is a one-time, per-device data change Nate asked for (five
+  journeys dropped, three added with fixed syllabi), keyed on `break_journeys_20261129`
+  and on his having the journey "Japan's western front". Safe to delete once every
+  device of his has opened the app; `tests/five-stub.js` switches it off unless
+  `setlist: true`.
 - **Deeplinks** are hashes (a hash never reaches the service worker): `#home`, `#five`,
   `#card=<flashcard id>` (leads the sitting with that card; if it is not due it is a
   `_peek`: answer shown, no grade row). Manifest shortcuts use them.
