@@ -50,8 +50,11 @@ test('Chart it: he goes first, the reply is checked against the rules, the threa
   await expect(page.locator('.deeper-msg.is-q')).toHaveText('The water boils and steam escaping makes the noise.');
   const ai = await page.evaluate(() => window.__ai.filter(c => c.system.includes('work out how something works')));
   expect(ai.length).toBe(1);
-  expect(ai[0].system).toContain('Never ask him a question');
-  expect(ai[0].system).toContain('ONE analogy');
+  // The debrief's ten rules, in its order.
+  expect(ai[0].system).toContain('1. Answer first, then fix the premise.');
+  expect(ai[0].system).toContain('5. Offer one analogy, not a menu.');
+  expect(ai[0].system).toContain('8. End on a kicker, not a question.');
+  expect(ai[0].system).toContain('10. Keep it phone-sized and plain.');
   expect(ai[0].system).toContain('Do you understand how a kettle whistles?');
   const saved = await patches(page);
   expect(saved[0].method).toBe('POST');
@@ -161,4 +164,76 @@ test('an unanswered look-up is researched behind a sitting, once a day', async (
   await page.evaluate(() => lulBackfill());
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => window.__research)).toEqual(['q1']);
+});
+
+test('a reply may carry bold lead-ins, and nothing else is treated as markup', async ({ page }) => {
+  await stubFive(page, { claude: true });
+  await boot(page);
+  const html = await page.evaluate(() => workMd('**Think of magnets.** Pulling <b>two</b> apart takes *effort*.'));
+  expect(html).toBe('<strong>Think of magnets.</strong> Pulling &lt;b&gt;two&lt;/b&gt; apart takes *effort*.');
+});
+
+test('Clouds: the ten debrief questions deal once each while the weather journey is followed', async ({ page }) => {
+  await stubFive(page);
+  await boot(page);
+  const r = await page.evaluate(() => {
+    const weather = [{ status: 'following', name: 'How weather works' }];
+    const set = GAME_SETS.find(s => s.id === 'clouds');
+    const out = { off: set.when([{ status: 'following', name: 'US presidents' }]), on: set.when(weather), muted: set.when([{ status: 'muted', name: 'How weather works' }]) };
+    localStorage.removeItem('break_game_clouds');
+    const deals = Array.from({ length: 10 }, () => set.deal());
+    out.qs = new Set(deals.map(d => d.q)).size;
+    out.types = deals.map(d => d.type).sort().join(',');
+    out.picksRight = deals.filter(d => d.type === 'pick').every(d => {
+      const src = GAME_CLOUDS.find(s => s.q === d.q);
+      return d.options.length === 4 && d.options[d.answer] === src.options[src.answer];
+    });
+    const order = deals.find(d => d.type === 'order');
+    out.orderFirst = order.options[order.order[0]];
+    out.orderLast = order.options[order.order[6]];
+    out.eleventh = !!set.deal();                       // the round starts over
+    out.stored = JSON.parse(localStorage.getItem('break_game_clouds')).length;
+    return out;
+  });
+  expect(r.off).toBe(false);
+  expect(r.muted).toBe(false);
+  expect(r.on).toBe(true);
+  expect(r.qs).toBe(10);
+  expect(r.types).toBe('order,pick,pick,pick,pick,say,say,say,say,say');
+  expect(r.picksRight).toBe(true);
+  expect(r.orderFirst).toBe('The sun warms a puddle and water evaporates');
+  expect(r.orderLast).toBe('Drops get too heavy for the updraft');
+  expect(r.eleventh).toBe(true);
+  expect(r.stored).toBe(1);
+});
+
+test('a "say" question shows its answer on a tap and marks nothing right or wrong', async ({ page }) => {
+  await stubFive(page);
+  await boot(page);
+  await page.evaluate(() => {
+    openFeed();
+    const src = GAME_CLOUDS[0];
+    const item = { slug: 'game', key: 'game:clouds:test', data: { type: 'say', q: src.q, note: src.note, options: [], set: 'clouds', _chip: 'Clouds' } };
+    const node = feedItemNode(item);
+    node._item = item;
+    document.getElementById('feed-track').prepend(node);
+    window.__node = node;
+  });
+  const card = page.locator('.feed-item[data-slug="game"]').first();
+  await expect(card.locator('.game-after')).toBeHidden();
+  await expect(card.locator('.game-opt')).toHaveCount(0);
+  await page.evaluate(() => window.__node.querySelector('[data-game-say]').click());
+  await expect(card.locator('.game-after')).toHaveText(/^The air isn't holding anything\./);
+  await expect(card.locator('[data-game-say]')).toHaveCount(0);
+  await expect(card.locator('.is-correct, .is-wrong')).toHaveCount(0);
+});
+
+test('the weather journey carries what he already worked out, in his words', async ({ page }) => {
+  await stubFive(page);
+  await boot(page);
+  const g = await page.evaluate(() => JOURNEY_ADD.find(j => j.title === 'How weather works').guidance);
+  expect(g).toContain('Ants are always falling off the stick and climbing back on');
+  expect(g).toContain('magnets snapping back together');
+  expect(g).toContain('like a spray can getting cold');
+  expect(g).toContain('One analogy per lesson, never a menu.');
 });

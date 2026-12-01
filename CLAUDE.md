@@ -238,9 +238,15 @@ side checked it. See the `// ── Work it out` block in `index.html`.
   numbers with a comparison, a kicker, never a question). Replies come back as JSON
   `{verdict, reply, wrong}`; `wrong` is a mistaken belief he held that turn. Park files the
   question in Look-ups; Done closes.
-- **`WORK_RULES` is a reconstruction** from the handover notes on the clouds debrief. The
-  debrief's own ten rules (its section 9) should replace it verbatim; the file lives on the
-  Beelink under `~/.claude/uploads/`.
+- **`WORK_RULES` is section 9 of the clouds debrief**, its ten rules in priority order.
+  Replies may use `**bold**` lead-ins (rule 10); `workMd` renders only that. The debrief is
+  on the Beelink under `~/.claude/uploads/` ("Debrief the clouds conversation").
+- **Clouds game set** (`GAME_CLOUDS`, set id `clouds`): the debrief's ten quiz questions word
+  for word, dealt while the weather journey is followed, each once before repeats
+  (`break_game_clouds`). Adds game type `say` (explain or predict to yourself, then check;
+  never graded) beside `pick` and `order`.
+- **`WEATHER_GUIDANCE`**: his eight takeaways and the analogies that landed, as standing
+  guidance on the "How weather works" course (also written to the live row on 11/30).
 - **Close** (`workClose`): one call writes "what you'd say you learned" in his phrasing, up
   to three cards, and the wrong models. Cards are **offered** (Keep / Edit / Skip); nothing
   is saved without a tap. Done after only reading writes nothing up.

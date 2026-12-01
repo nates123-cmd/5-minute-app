@@ -2162,6 +2162,7 @@
     }
     .work-thread { display: flex; flex-direction: column; gap: 16px; padding: 8px 0 18px; }
     .work-topic { font-family: var(--font-sans); font-weight: 700; font-size: 24px; line-height: 1.15; }
+    .work-thread .deeper-msg.is-a strong { color: var(--text); font-weight: 600; }
     .work-hint { font-size: 14px; color: var(--text-faint); }
     .work-acts { display: flex; gap: 20px; padding: 4px 0 14px; }
     .work-ask {
@@ -12550,23 +12551,24 @@ function wanderSet(open) {
 // the topic list is one call a day, made behind a sitting and never awaited.
 // NOT the Crux prompt, which has never run live.
 //
-// WORK_RULES is reconstructed from the debrief's findings as handed over. The
-// debrief's own ten rules (its section 9) should replace this text verbatim
-// once the document is to hand.
+// WORK_RULES is section 9 of the clouds debrief ("Recipe for a new topic"),
+// the ten rules in its order of priority, quoted examples included. Change the
+// debrief first if these ever need to change.
 const WORK_SLUG = 'work-out';
 const WORK_TOPICS_KEY = 'break_work_topics';
 const WORK_RULES =
-  'Rules, every turn:\n'
-  + '1. Open with a verdict word and a full stop: "Right." "Mostly." "Half right." "Not quite." If he asked to be shown, or asked a plain question, open with the answer instead.\n'
-  + '2. Then name the parts he got right, using his own words for them.\n'
-  + '3. Give ONE fix: the single most important thing that is wrong or missing. Never a list of corrections.\n'
-  + '4. Give ONE analogy when it helps, physical and everyday. Never a menu of analogies.\n'
-  + '5. Every number comes with a comparison he can picture.\n'
-  + '6. End on a kicker: one short, surprising thing that follows from what was just said.\n'
-  + '7. Never ask him a question, and never suggest what to ask next. He steers.\n'
-  + '8. When he restates the model to check it, check that restatement. If it is right, say "Right." and add at most the kicker.\n'
-  + '9. Under 130 words. Plain prose in short paragraphs. No headings, bullets, bold or dashes used as asides. No praise beyond the verdict word.\n'
-  + '10. If something is uncertain or disputed, say so plainly.\n';
+  'The core loop: the learner builds the model, the tutor tightens it. Follow these rules in this order of priority.\n'
+  + '1. Answer first, then fix the premise. Lead with the direct answer in one or two sentences. If the question rests on a myth, say so right away, kindly ("Air doesn\'t really \'hold\' water").\n'
+  + '2. Treat every restatement as the main event. When the learner says "so basically...", reply with a verdict word first ("Yes, exactly." "Close." "Partly." "No, it\'s the reverse."), then change one thing. Don\'t re-explain what they already got right.\n'
+  + '3. Grade their model in pieces. Split a long attempt into what\'s right and what isn\'t, and label their parts ("Yours, correct."). Never answer a model with a fresh lecture that ignores it.\n'
+  + '4. Upgrade their analogy before replacing it. Extend the learner\'s own image first. Swap it only when it points at the wrong mechanism, and say why in one line ("The steak cools a different way").\n'
+  + '5. Offer one analogy, not a menu. Pick the best one. Single, hand-held objects (magnets, a spray can, a kettle) get adopted; lists get ignored.\n'
+  + '6. Pair a number with its comparison. "2,260 J vs 4 J" lands; "7% per degree" alone does not. Every number needs a second one to judge it against.\n'
+  + '7. Flag the surprise. Mark the counterintuitive step explicitly ("the part most people don\'t know"). It is where the learner will stop and dig.\n'
+  + '8. End on a kicker, not a question. Close with a one-line takeaway, a striking fact, or something to notice in daily life. Let the learner choose the next step. Never ask the learner a question and never list threads to pull next.\n'
+  + '9. Be honest about the edge of knowledge. Say where the science is uncertain or where explanation bottoms out.\n'
+  + '10. Keep it phone-sized and plain. Short paragraphs, bold lead-ins (**like this**), no jargon until the learner\'s own word for it exists. Size to the move: a terminology question gets two short paragraphs; a full model check gets a numbered list with their parts labeled, at most about 300 words.\n'
+  + 'House style: no dashes used as asides, no headings, no praise beyond the verdict word.\n';
 
 let work = null;          // the open thread: { id, saved, q, topic, messages, wrong, learned, cards, closed, busy }
 let workClosed = [];      // closed threads, for the game slot
@@ -12685,6 +12687,9 @@ function workResume(r) {
   workRender();
 }
 
+// Bold lead-ins only. Everything else stays escaped text.
+function workMd(s) { return esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>'); }
+
 function workRender() {
   if (!work) return;
   const body = document.getElementById('work-body');
@@ -12693,7 +12698,7 @@ function workRender() {
   let h = '<div class="work-thread"><div class="work-topic">' + esc(work.q) + '</div>';
   if (!work.messages.length) h += '<div class="work-hint">Type it or dictate it. A few rough sentences is the right size.</div>';
   h += work.messages.map(m => m.hidden ? '' :
-    '<div class="deeper-msg ' + (m.role === 'user' ? 'is-q' : 'is-a') + '">' + esc(m.content) + '</div>').join('');
+    '<div class="deeper-msg ' + (m.role === 'user' ? 'is-q' : 'is-a') + '">' + (m.role === 'user' ? esc(m.content) : workMd(m.content)) + '</div>').join('');
   if (work.busy) h += '<div class="deeper-msg is-a is-wait">' + (work.closing ? 'Writing it up…' : 'Checking…') + '</div>';
   h += '</div>';
   if (work.closed) h += workCloseHtml();
@@ -12722,7 +12727,7 @@ function workSystem() {
     + 'He says what he thinks; you check it. This is his conversation, not a lesson.\n\n'
     + 'What he is working out: "' + work.q + '"' + (work.topic ? ' (' + work.topic + ')' : '') + '\n\n'
     + WORK_RULES
-    + '\nReturn JSON only, nothing around it: {"verdict":"right|mostly|half|not_quite|na",'
+    + '\nReturn JSON only, nothing around it: {"verdict":"right|close|partly|reverse|na",'
     + '"reply":"<what he reads, following every rule>",'
     + '"wrong":"<if he stated a mistaken belief this turn, that belief in one plain sentence as he would have put it; otherwise an empty string>"}';
 }
@@ -12754,7 +12759,7 @@ async function workSend(text, hidden) {
     const res = await fetch(SB_URL + '/functions/v1/claude', {
       method: 'POST',
       headers: await claudeHeaders(),
-      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: workSystem(), messages: workHistory() }),
+      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1100, system: workSystem(), messages: workHistory() }),
     });
     if (!res.ok) throw new Error('Claude proxy ' + res.status);
     const data = await res.json();
@@ -13201,6 +13206,81 @@ const GAME_SETS = [{
     return made || GAME_MAKERS.event();
   },
 }];
+// Clouds: the ten questions from the debrief of Nate's clouds conversation
+// (its section 10), word for word. The wrong options are his own earlier
+// models, so a wrong pick shows which old picture came back. Three formats:
+// pick, order, and "say" (explain or predict to yourself, then check; nothing
+// is graded). Dealt once each before any repeats. Deals while the weather
+// journey is followed.
+const GAME_CLOUDS = [
+  { type: 'say', q: 'In your own words: why is "warm air holds more water" a misleading way to put it?',
+    note: 'The air isn\'t holding anything. Warmer water molecules move faster, so more of them escape and stay free as vapor before evaporation and condensation balance out. It would happen even with no air.' },
+  { type: 'pick', q: 'A cold can of soda "sweats" on a humid day. Where does the water come from?',
+    options: ['The cold squeezes water out of the air, like wringing a sponge', 'Vapor already in the room cools at the can\'s surface and condenses',
+      'The cold pulls hydrogen and oxygen out of the air and joins them into water', 'Water seeps through the metal'], answer: 1,
+    note: 'Vapor already in the room cools at the can and condenses. The sponge and the "grabbing hydrogen and oxygen" answers are two models you started with.' },
+  { type: 'say', q: 'Predict: you seal a jar half full of room-temperature water and leave it for a week. What happens to the water level, and why does it stop changing?',
+    note: 'It drops a tiny bit, then holds steady. Vapor builds up until as many molecules climb back on as fall off: saturation.' },
+  { type: 'order', q: 'Put these in order, first to last.',
+    options: ['Droplets merge and grow', 'The sun warms a puddle and water evaporates', 'Drops get too heavy for the updraft', 'Rising air expands and cools',
+      'Vapor condenses onto dust or salt', 'Warm, moist air rises', 'Condensation releases heat and boosts the updraft'],
+    order: [1, 5, 3, 4, 6, 0, 2],
+    note: 'Puddle evaporates, warm moist air rises, it expands and cools, vapor condenses onto dust or salt, that releases heat and boosts the updraft, droplets merge, drops get too heavy.' },
+  { type: 'pick', q: 'Why does rising air cool?',
+    options: ['It reaches colder air higher up and loses heat to it', 'It expands in lower pressure and spends its own energy pushing outward',
+      'It\'s farther from the warm ground, like a sliced steak cooling off', 'The water vapor inside absorbs the heat'], answer: 1,
+    note: 'It expands in lower pressure and spends its own energy pushing outward. Losing heat to colder air was your first version; the sliced steak was the second.' },
+  { type: 'say', q: 'In your own words: when vapor condenses in a cloud, where does the released heat actually come from?',
+    note: 'From the molecules snapping back together. The sun\'s energy got stored as separation when they evaporated at the puddle, and it\'s released when the hydrogen bonds re-form. The vapor\'s own temperature barely matters.' },
+  { type: 'say', q: 'Predict: you breathe on a cold window and on a warm one. What do you see on each, and why?',
+    note: 'The cold window fogs and the warm one doesn\'t. Your breath cools below its saturation point only on the cold glass, so the vapor condenses there into tiny droplets.' },
+  { type: 'pick', q: 'What keeps cloud droplets from falling?',
+    options: ['Warm air at the bottom of the cloud heats them back up', 'They\'re tiny, and rising air (updrafts) easily holds them',
+      'They\'re lighter than air', 'Hydrogen bonds attach them to air molecules'], answer: 1,
+    note: 'They\'re tiny, and updrafts easily hold them. "Recaptured by the hot cloud stuff at the bottom" was your first model.' },
+  { type: 'say', q: 'Predict: imagine perfectly clean air with no dust, salt or smoke. How would clouds change?',
+    note: 'They\'d form much later and less often. Brand-new droplets made of only a few molecules tend to evaporate right away, so without seeds the air would have to cool well past saturation first.' },
+  { type: 'pick', q: 'Which cloud is most likely to make lightning?',
+    options: ['A low, gray cloud with steady heavy rain', 'A tall cloud reaching well below freezing, with strong updrafts',
+      'Any cloud whose drops have gotten very big', 'A warm cloud with lots of condensation heat'], answer: 1,
+    note: 'A tall cloud reaching well below freezing, with strong updrafts. Lightning needs ice plus updrafts strong enough to smash ice pieces together and sort the charges. Heavy rain only feels stormy.' },
+];
+GAME_SETS.push({
+  id: 'clouds', chip: 'Clouds',
+  when: chans => (chans || []).some(c => c.status === 'following' && /weather/i.test(c.name || '')),
+  deal: () => {
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem('break_game_clouds') || '[]') || []; } catch (e) {}
+    let left = GAME_CLOUDS.map((_, i) => i).filter(i => !seen.includes(i));
+    if (!left.length) { seen = []; left = GAME_CLOUDS.map((_, i) => i); }
+    const i = left[Math.floor(Math.random() * left.length)];
+    try { localStorage.setItem('break_game_clouds', JSON.stringify(seen.concat([i]))); } catch (e) {}
+    const src = GAME_CLOUDS[i];
+    const d = { type: src.type, q: src.q, note: src.note, options: [] };
+    if (src.type === 'pick') {
+      const right = src.options[src.answer];
+      d.options = gameShuffle(src.options);
+      d.answer = d.options.indexOf(right);
+    } else if (src.type === 'order') {
+      d.options = src.options.slice();
+      d.order = src.order.slice();
+    }
+    return d;
+  },
+});
+// "Say": nothing to mark, the answer is simply shown.
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-game-say]');
+  if (!btn) return;
+  const item = btn.closest('.feed-item');
+  const d = item && item._item && item._item.data;
+  if (!d || item.dataset.answered) return;
+  item.dataset.answered = '1';
+  btn.remove();
+  const after = item.querySelector('.game-after');
+  if (after) { after.textContent = d.note; after.hidden = false; }
+});
+
 // Your own wrong turns as the wrong answers (2026-11-30). Once a Work it out
 // thread is closed it holds what you ended up with and what you believed on
 // the way. Nothing here is written for the game: both sides come from that
@@ -13243,6 +13323,7 @@ CARD_SPECS['game'] = {
     '<div class="chan-opts">' + d.options.map((o, i) =>
       '<button class="chan-opt game-opt" data-game-opt="' + i + '"><span class="game-n"></span>' + esc(o) + '</button>').join('') + '</div>' +
     (d.type === 'order' ? '<div class="due-hint game-how">tap them in order; tap one again to take it back</div>' : '') +
+    (d.type === 'say' ? '<button class="chan-reveal" data-game-say="1">Say it to yourself, then check</button>' : '') +
     '<div class="cq-verdict game-after" hidden></div>' +
   '</div>',
   renderBack: (d) => '<div class="feed-back-kind">' + esc(d._chip || 'Game') + '</div>',
@@ -13299,6 +13380,26 @@ document.addEventListener('click', e => {
 // Dropping = what Unfollow does, plus the course is archived (not deleted).
 // The syllabi are fixed here; lessons are still written lazily, one at a time.
 const JOURNEY_DROP = ['How borders get drawn', 'How American power works', 'The tree of life', 'Latin and Greek roots', 'Language families'];
+// What Nate already worked out about clouds, in his words (the clouds debrief,
+// section 8, plus the analogies that landed in section 5). Standing guidance
+// for the weather journey, so its lessons build on his model instead of
+// teaching it again. The live course row was given the same text directly.
+const WEATHER_GUIDANCE =
+  'He has already worked out how clouds and storms form, in a long conversation. Build on it; do not teach it again from scratch. '
+  + 'Where a lesson touches these, use HIS words:\n'
+  + '- "Air doesn\'t actually hold water. Warm water molecules are just more active, so more of them stay floating around."\n'
+  + '- "Evaporation is two-way. Ants are always falling off the stick and climbing back on, and saturation is when it evens out."\n'
+  + '- "The white stuff from a kettle isn\'t steam. It\'s a tiny cloud. Real steam is the invisible gap right at the spout."\n'
+  + '- "Rising air cools because it expands and spends its own energy pushing outward, like a spray can getting cold. Not like a sliced steak."\n'
+  + '- "Droplets need a seed, a speck of dust or salt, like champagne bubbles forming on a scratch."\n'
+  + '- "Condensing releases a crazy amount of heat. It\'s the magnets snapping back together, and that\'s what keeps a storm cloud rising."\n'
+  + '- "Rain isn\'t the cold top of the cloud. Droplets keep merging until they\'re too heavy for the updraft, then the rain-cooled air sinking kills the storm."\n'
+  + '- "Lightning is the same energy chain one more step down: updrafts smash ice together and sort the charges."\n'
+  + 'Analogies that landed, reuse them: ants on a stick (evaporation and saturation), magnets snapping together (condensation releasing heat), '
+  + 'a spray can getting cold (air cooling as it expands), a hot air balloon (a cloud lifted by its own heat). '
+  + 'Never use the sponge picture of air holding water, or a sliced steak for this kind of cooling. '
+  + 'One analogy per lesson, never a menu. Pair every number with a comparison (condensing a gram of vapor gives off about 2,260 joules; warming that gram 1°C takes about 4).';
+
 const JOURNEY_ADD = [{
   title: 'The Sun and space', shape: 'process',
   summary: 'How the Sun works, what it does to Earth, and how the rest of the sky fits around it.',
@@ -13317,7 +13418,7 @@ const JOURNEY_ADD = [{
     ['How the Sun ends', 'Five billion years out: red giant, then a white dwarf'],
   ],
 }, {
-  title: 'How weather works', shape: 'process',
+  title: 'How weather works', shape: 'process', guidance: WEATHER_GUIDANCE,
   summary: 'The machine behind a forecast: heat, pressure, spin, water, and the storms they build.',
   capstonePrompt: 'Explain why weather happens at all, and walk through how one storm forms and moves.',
   units: [
@@ -13374,7 +13475,7 @@ async function journeySetlist1129() {
     if (!course) {
       const plan = { title: j.title, shape: j.shape, summary: j.summary, capstonePrompt: j.capstonePrompt, source: null, canonical: false,
         units: j.units.map(u => ({ title: u[0], one_line: u[1], facts: null })) };
-      course = await coCommitPlan(plan, null, null, null);
+      course = await coCommitPlan(plan, null, null, j.guidance || null);
     }
     await chanCreate({ name: j.title, course_id: course.id, seeded_from: 'topic' });
   }
