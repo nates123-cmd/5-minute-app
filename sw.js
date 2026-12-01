@@ -1,4 +1,4 @@
-const CACHE_NAME = '5min-break-v138';
+const CACHE_NAME = '5min-break-v139';
 const STATIC_ASSETS = [
   './',
   './index.html',

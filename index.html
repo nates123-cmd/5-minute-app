@@ -2144,6 +2144,43 @@
     .trail-row.road { padding-left: 18px; color: var(--text-faint); font-weight: 500; cursor: pointer; }
     .trail-foot { padding: 18px 0; font-size: 13px; color: var(--text-faint); }
     .ch-btn[data-ch-trail] { text-decoration: none; }
+    /* Work it out: he builds the model, the reply checks it. */
+    .work-offer { width: 100%; max-width: 300px; margin-top: 26px; text-align: left; }
+    .work-offer[hidden] { display: none; }
+    .work-label { font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
+    .work-q { margin: 6px 0 12px; font-family: var(--font-sans); font-weight: 700; font-size: 20px; line-height: 1.2; color: var(--text); }
+    .work-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .work-btn {
+      padding: 11px 14px; border: 1px solid var(--border-strong); background: none; color: var(--text);
+      font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .work-btn.is-fill { background: var(--accent); border-color: var(--accent); color: var(--ink-on); }
+    .work-btn:disabled { opacity: .5; cursor: default; }
+    .work-link {
+      background: none; border: 0; padding: 0; color: var(--text-muted); font-family: var(--font-sans);
+      font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+    }
+    .work-thread { display: flex; flex-direction: column; gap: 16px; padding: 8px 0 18px; }
+    .work-topic { font-family: var(--font-sans); font-weight: 700; font-size: 24px; line-height: 1.15; }
+    .work-thread .deeper-msg.is-a strong { color: var(--text); font-weight: 600; }
+    .work-hint { font-size: 14px; color: var(--text-faint); }
+    .work-acts { display: flex; gap: 20px; padding: 4px 0 14px; }
+    .work-ask {
+      position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end; margin-top: auto;
+      padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border);
+    }
+    .work-ask[hidden] { display: none; }
+    .work-ask textarea {
+      flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+      background: var(--surface); color: var(--text); font-family: var(--font-sans); font-size: 16px; line-height: 1.4;
+      outline: none; resize: none; max-height: 40vh;
+    }
+    .work-learned { font-family: var(--font-serif); font-weight: 600; font-size: 18px; line-height: 1.4; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .work-started { font-size: 14.5px; line-height: 1.45; color: var(--text-faint); padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .work-card { padding: 14px 0; border-bottom: 1px solid var(--border); }
+    .work-card .work-btns { margin-top: 10px; gap: 18px; }
+    .work-card.is-done { color: var(--text-faint); }
+    .work-section { margin-top: 26px; }
     /* Today's Five: the rail is five ticks, the last card is an ending. */
     .five-rail { display: inline-flex; gap: 5px; align-items: center; vertical-align: middle; }
     .five-rail i { display: block; width: 16px; height: 2px; background: var(--border-strong); }
@@ -2647,6 +2684,7 @@
       <button class="lib-row" id="lib-journeys"><span>Journeys</span><span class="lib-n" id="lib-journeys-n"></span></button>
       <button class="lib-row" id="lib-lookups"><span>Look-ups waiting</span><span class="lib-n" id="lib-lul-n"></span></button>
       <button class="lib-row" id="lib-dives"><span>Dives</span><span class="lib-n" id="lib-dd-n"></span></button>
+      <button class="lib-row" id="lib-work"><span>Work it out</span><span class="lib-n" id="lib-work-n"></span></button>
       <button class="lib-row dim" id="lib-wander" aria-expanded="false" aria-controls="home-wander"><span>Wander</span><span class="lib-n" id="lib-wander-n">›</span></button>
     </div>
   </div>
@@ -2971,6 +3009,19 @@
   <div id="ch-following"></div>
   <div class="ch-section-label">Suggested for you</div>
   <div id="ch-suggested"></div>
+</div>
+
+<!-- WORK IT OUT: he says how he thinks it works, the reply checks it -->
+<div id="screen-work" class="screen">
+  <div class="activity-header">
+    <button class="btn-back" id="work-back">←</button>
+    <span class="activity-title">Work it out</span>
+  </div>
+  <div id="work-body"></div>
+  <form class="work-ask" id="work-ask" hidden>
+    <textarea id="work-input" rows="2" placeholder="Say how you think it works. Rough is fine." autocomplete="off"></textarea>
+    <button type="submit" class="work-btn is-fill" id="work-send">Send</button>
+  </form>
 </div>
 
 <div id="screen-trail" class="screen">
@@ -12479,6 +12530,432 @@ function wanderSet(open) {
   document.addEventListener('screenchange', e => { if (e.detail === 'home') libRender(false); });
 })();
 
+// ── Work it out ───────────────────────────────────────────────────────────
+// Nate wants more conversations like the one he had about clouds (30 minutes;
+// he built the model, the other side checked it). The debrief of that chat
+// found what made it work: he was never asked a question, half his turns were
+// him restating his own model to be checked, one analogy beat a menu, numbers
+// landed only with a comparison, and replies ended on a kicker.
+//   opener  "Do you understand how ___ works?" phrased from something you can
+//           see (a kettle), offered on the Five's ending card and on its own
+//           library row. Chart it = you go first. Not yet, show me = it does.
+//   thread  you say your model; the reply opens on a verdict word, names what
+//           you got right in your words, gives one fix, one analogy, a kicker.
+//           You steer every turn. Park and Done are always there.
+//   close   "what you'd say you learned", in your phrasing, plus cards that
+//           are OFFERED (Keep / Edit / Skip, never saved without a tap). Each
+//           wrong model you held is kept on the thread.
+//   after   those wrong models are the wrong answers in a later game question.
+// Threads live in card_threads (card_slug 'work-out') with wrong_models,
+// learned and closed_at. Models are called only because you tapped or sent;
+// the topic list is one call a day, made behind a sitting and never awaited.
+// NOT the Crux prompt, which has never run live.
+//
+// WORK_RULES is section 9 of the clouds debrief ("Recipe for a new topic"),
+// the ten rules in its order of priority, quoted examples included. Change the
+// debrief first if these ever need to change.
+const WORK_SLUG = 'work-out';
+const WORK_TOPICS_KEY = 'break_work_topics';
+const WORK_RULES =
+  'The core loop: the learner builds the model, the tutor tightens it. Follow these rules in this order of priority.\n'
+  + '1. Answer first, then fix the premise. Lead with the direct answer in one or two sentences. If the question rests on a myth, say so right away, kindly ("Air doesn\'t really \'hold\' water").\n'
+  + '2. Treat every restatement as the main event. When the learner says "so basically...", reply with a verdict word first ("Yes, exactly." "Close." "Partly." "No, it\'s the reverse."), then change one thing. Don\'t re-explain what they already got right.\n'
+  + '3. Grade their model in pieces. Split a long attempt into what\'s right and what isn\'t, and label their parts ("Yours, correct."). Never answer a model with a fresh lecture that ignores it.\n'
+  + '4. Upgrade their analogy before replacing it. Extend the learner\'s own image first. Swap it only when it points at the wrong mechanism, and say why in one line ("The steak cools a different way").\n'
+  + '5. Offer one analogy, not a menu. Pick the best one. Single, hand-held objects (magnets, a spray can, a kettle) get adopted; lists get ignored.\n'
+  + '6. Pair a number with its comparison. "2,260 J vs 4 J" lands; "7% per degree" alone does not. Every number needs a second one to judge it against.\n'
+  + '7. Flag the surprise. Mark the counterintuitive step explicitly ("the part most people don\'t know"). It is where the learner will stop and dig.\n'
+  + '8. End on a kicker, not a question. Close with a one-line takeaway, a striking fact, or something to notice in daily life. Let the learner choose the next step. Never ask the learner a question and never list threads to pull next.\n'
+  + '9. Be honest about the edge of knowledge. Say where the science is uncertain or where explanation bottoms out.\n'
+  + '10. Keep it phone-sized and plain. Short paragraphs, bold lead-ins (**like this**), no jargon until the learner\'s own word for it exists. Size to the move: a terminology question gets two short paragraphs; a full model check gets a numbered list with their parts labeled, at most about 300 words.\n'
+  + 'House style: no dashes used as asides, no headings, no praise beyond the verdict word.\n';
+
+let work = null;          // the open thread: { id, saved, q, topic, messages, wrong, learned, cards, closed, busy }
+let workClosed = [];      // closed threads, for the game slot
+let workOfferAt = 0;      // which of today's topics the offer is showing
+
+function workTopicsCached() {
+  try {
+    const c = JSON.parse(localStorage.getItem(WORK_TOPICS_KEY) || 'null');
+    return c && c.d === localDateStr() && Array.isArray(c.topics) ? c.topics : null;
+  } catch (e) { return null; }
+}
+let workTopicsBusy = null;
+// Three openers a day, from what he is following and has saved. One call.
+function workTopics() {
+  const cached = workTopicsCached();
+  if (cached) return Promise.resolve(cached);
+  if (!hasSession() || !navigator.onLine) return Promise.resolve([]);
+  if (workTopicsBusy) return workTopicsBusy;
+  workTopicsBusy = (async () => {
+    const [chans, cards, done] = await Promise.all([
+      chanLoad().catch(() => []),
+      libLoad(false).catch(() => []),
+      sbFetch('card_threads?card_slug=eq.' + WORK_SLUG + '&select=topic&order=updated_at.desc&limit=40').catch(() => []),
+    ]);
+    const following = (chans || []).filter(c => c.status === 'following').map(c => c.name);
+    const fronts = (cards || []).filter(c => cardKind(c) !== 'vocab').slice(0, 30).map(c => c.front);
+    const out = await callClaude(
+      'Propose three things for a curious adult to work out for himself: how something works, where there is a real '
+      + 'mechanism he could build a mental model of and be checked on.\n\n'
+      + (following.length ? 'Topics he is following: ' + following.join('; ') + '\n' : '')
+      + (fronts.length ? 'Things he has saved lately: ' + fronts.join('; ') + '\n' : '')
+      + ((done || []).length ? 'Already worked out, do not repeat: ' + done.map(d => d.topic).join('; ') + '\n' : '')
+      + '\nEach one must be phrased from something he can SEE or has handled (a kettle whistling, a contrail, a '
+      + 'sunburn, a fridge humming), never from a syllabus heading like "atmospheric convection". Draw two from his '
+      + 'topics above and one from ordinary life. Physical, biological, economic or historical mechanisms are all '
+      + 'fine. Nothing about self-improvement, habits or advice.\n'
+      + 'Return JSON only: {"topics":[{"q":"Do you understand how <thing> works?" (or "why <thing> happens?"), '
+      + '"topic":"<3 to 7 words naming it, lower case, no question mark, reads after the words You worked out>"}]}',
+      { max_tokens: 500 });
+    const topics = (Array.isArray(out && out.topics) ? out.topics : [])
+      .filter(t => t && typeof t.q === 'string' && t.q.trim() && typeof t.topic === 'string' && t.topic.trim())
+      .map(t => ({ q: t.q.trim().slice(0, 120), topic: t.topic.trim().slice(0, 80) })).slice(0, 3);
+    if (topics.length) { try { localStorage.setItem(WORK_TOPICS_KEY, JSON.stringify({ d: localDateStr(), topics })); } catch (e) {} }
+    return topics;
+  })().finally(() => { workTopicsBusy = null; });
+  return workTopicsBusy;
+}
+
+function workOfferHtml(topics) {
+  const t = topics[workOfferAt % topics.length];
+  return '<div class="work-label">Work it out</div>' +
+    '<div class="work-q" data-work-q="' + esc(t.q) + '" data-work-topic="' + esc(t.topic) + '">' + esc(t.q) + '</div>' +
+    '<div class="work-btns">' +
+      '<button class="work-btn is-fill" data-work-go="chart">Chart it</button>' +
+      '<button class="work-btn" data-work-go="show">Not yet, show me</button>' +
+      (topics.length > 1 ? '<button class="work-link" data-work-other="1">A different one</button>' : '') +
+    '</div>';
+}
+// Fill every mounted offer (the Five's ending card, the Work it out screen).
+function workOfferPaint() {
+  const topics = workTopicsCached() || [];
+  document.querySelectorAll('[data-work-offer]').forEach(el => {
+    el.hidden = !topics.length;
+    el.innerHTML = topics.length ? workOfferHtml(topics) : '';
+  });
+}
+
+async function workLoadClosed() {
+  if (!hasSession()) { workClosed = []; return; }
+  const rows = await sbFetch('card_threads?card_slug=eq.' + WORK_SLUG + '&closed_at=not.is.null'
+    + '&select=id,topic,card_text,wrong_models,learned&order=closed_at.desc&limit=30');
+  workClosed = rows || [];
+}
+const workList = v => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean);
+function workGamePool() {
+  return workClosed.map(t => ({ card_text: t.card_text, learned: workList(t.learned), wrong_models: workList(t.wrong_models) }))
+    .filter(t => t.learned.length && t.wrong_models.length);
+}
+
+// The library row: a fresh offer on top, then every thread so far.
+async function workOpenList() {
+  work = null;
+  showScreen('work');
+  document.getElementById('work-ask').hidden = true;
+  const body = document.getElementById('work-body');
+  body.innerHTML = '<div class="work-offer" data-work-offer hidden style="margin-top:8px;max-width:none"></div>' +
+    '<div class="work-section" id="work-past"><div class="lib-note">Loading…</div></div>';
+  workOfferPaint();
+  workTopics().then(workOfferPaint).catch(() => {});
+  const past = document.getElementById('work-past');
+  try {
+    const rows = await sbFetch('card_threads?card_slug=eq.' + WORK_SLUG
+      + '&select=id,topic,card_text,messages,wrong_models,learned,closed_at,updated_at&order=updated_at.desc&limit=60');
+    if (!document.getElementById('work-past')) return;
+    workListRows = rows || [];
+    past.innerHTML = workListRows.length
+      ? '<div class="lib-rows">' + workListRows.map((r, i) =>
+          '<button class="lib-row" data-work-open="' + i + '"><span>' + esc(r.topic || r.card_text || 'Untitled') + '</span>' +
+          '<span class="lib-n">' + esc(provDate(r.closed_at || r.updated_at)) + '</span></button>').join('') + '</div>'
+      : '<div class="lib-note">Nothing worked out yet. Pick one above and say how you think it works.</div>';
+  } catch (e) { past.innerHTML = '<div class="lib-note">Couldn\'t load your threads.</div>'; }
+}
+let workListRows = [];
+
+function workStart(t, mode) {
+  work = { id: crypto.randomUUID(), saved: false, q: t.q, topic: t.topic, messages: [], wrong: [], learned: [], cards: [], closed: false, busy: false };
+  // Taken: drop it from today's list so the offer moves on and cannot start a second thread on it.
+  try {
+    const left = (workTopicsCached() || []).filter(x => x.q !== t.q);
+    localStorage.setItem(WORK_TOPICS_KEY, JSON.stringify({ d: localDateStr(), topics: left }));
+    workOfferAt = 0;
+  } catch (e) {}
+  showScreen('work');
+  workRender();
+  if (mode === 'show') workSend('Not yet. Show me how it works.', true);
+  else document.getElementById('work-input').focus();
+}
+function workResume(r) {
+  work = { id: r.id, saved: true, q: r.topic, topic: r.card_text || '', messages: Array.isArray(r.messages) ? r.messages : [],
+    wrong: workList(r.wrong_models), learned: workList(r.learned), cards: [], closed: !!r.closed_at, busy: false };
+  showScreen('work');
+  workRender();
+}
+
+// Bold lead-ins only. Everything else stays escaped text.
+function workMd(s) { return esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>'); }
+
+function workRender() {
+  if (!work) return;
+  const body = document.getElementById('work-body');
+  const ask = document.getElementById('work-ask');
+  ask.hidden = work.closed;
+  let h = '<div class="work-thread"><div class="work-topic">' + esc(work.q) + '</div>';
+  if (!work.messages.length) h += '<div class="work-hint">Type it or dictate it. A few rough sentences is the right size.</div>';
+  h += work.messages.map(m => m.hidden ? '' :
+    '<div class="deeper-msg ' + (m.role === 'user' ? 'is-q' : 'is-a') + '">' + (m.role === 'user' ? esc(m.content) : workMd(m.content)) + '</div>').join('');
+  if (work.busy) h += '<div class="deeper-msg is-a is-wait">' + (work.closing ? 'Writing it up…' : 'Checking…') + '</div>';
+  h += '</div>';
+  if (work.closed) h += workCloseHtml();
+  else if (!work.busy) h += '<div class="work-acts"><button class="work-link" data-work-act="done">Done</button>' +
+    '<button class="work-link" data-work-act="park">Park it for later</button></div>';
+  body.innerHTML = h;
+  if (!work.closed) window.scrollTo(0, document.body.scrollHeight);
+}
+
+function workCloseHtml() {
+  const sect = (label, inner) => inner ? '<div class="work-section"><div class="work-label">' + label + '</div>' + inner + '</div>' : '';
+  return sect('What you\'d say you learned', work.learned.map(s => '<div class="work-learned">' + esc(s) + '</div>').join('')) +
+    sect('Keep any of these?', work.cards.map((c, i) =>
+      '<div class="work-card' + (c.state ? ' is-done' : '') + '" data-work-card="' + i + '"><div class="shelf-front">' + esc(c.front) + '</div>' +
+      '<div class="shelf-back">' + esc(c.back) + '</div>' +
+      (c.state ? '<div class="due-prov">' + esc(c.state) + '</div>'
+        : '<div class="work-btns"><button class="work-link" data-work-card-act="keep">Keep</button>' +
+          '<button class="work-link" data-work-card-act="edit">Edit</button>' +
+          '<button class="work-link" data-work-card-act="skip">Skip</button></div>') + '</div>').join('')) +
+    sect('Where you started', work.wrong.map(s => '<div class="work-started">' + esc(s) + '</div>').join('')) +
+    '<div class="work-acts" style="margin-top:22px"><button class="work-link" data-work-act="back">Back to the library</button></div>';
+}
+
+function workSystem(t = work) {
+  return 'You are helping one curious adult work out how something works by building his own model of it. '
+    + 'He says what he thinks; you check it. This is his conversation, not a lesson.\n\n'
+    + 'What he is working out: "' + t.q + '"' + (t.topic ? ' (' + t.topic + ')' : '') + '\n\n'
+    + WORK_RULES
+    + '\nReturn JSON only, nothing around it: {"verdict":"right|close|partly|reverse|na",'
+    + '"reply":"<what he reads, following every rule>",'
+    + '"wrong":"<if he stated a mistaken belief this turn, that belief in one plain sentence as he would have put it; otherwise an empty string>"}';
+}
+// Assistant turns go back to the model in the shape it was asked to answer in.
+function workHistory(t = work) {
+  return t.messages.map(m => m.role === 'assistant'
+    ? { role: 'assistant', content: JSON.stringify({ verdict: m.verdict || 'na', reply: m.content, wrong: m.wrong || '' }) }
+    : { role: 'user', content: m.content });
+}
+function workParse(text) {
+  try {
+    const d = extractJson(String(text || '').trim());
+    if (d && typeof d.reply === 'string' && d.reply.trim()) {
+      return { content: d.reply.trim(), verdict: String(d.verdict || 'na'), wrong: typeof d.wrong === 'string' ? d.wrong.trim() : '' };
+    }
+  } catch (e) {}
+  const plain = String(text || '').trim();
+  return plain && plain[0] !== '{' ? { content: plain, verdict: 'na', wrong: '' } : null;
+}
+
+async function workSend(text, hidden) {
+  text = String(text || '').trim();
+  if (!work || !text || work.busy || work.closed) return;
+  const mine = work;
+  mine.messages.push(hidden ? { role: 'user', content: text, hidden: true } : { role: 'user', content: text });
+  mine.busy = true;
+  workRender();
+  try {
+    const res = await fetch(SB_URL + '/functions/v1/claude', {
+      method: 'POST',
+      headers: await claudeHeaders(),
+      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1100, system: workSystem(mine), messages: workHistory(mine) }),
+    });
+    if (!res.ok) throw new Error('Claude proxy ' + res.status);
+    const data = await res.json();
+    const msg = workParse(typeof data.text === 'string' ? data.text : (data.content?.[0]?.text || ''));
+    if (!msg) throw new Error('empty');
+    mine.messages.push(Object.assign({ role: 'assistant' }, msg));
+    if (msg.wrong && !mine.wrong.some(w => w.toLowerCase() === msg.wrong.toLowerCase())) mine.wrong.push(msg.wrong);
+    mine.busy = false;
+    if (work === mine) workRender();
+    workSave(mine);
+  } catch (e) {
+    mine.messages.pop();
+    mine.busy = false;
+    if (work === mine) {
+      workRender();
+      if (!hidden) document.getElementById('work-input').value = text;
+      showToast(navigator.onLine ? 'Couldn\'t get a reply. Try again.' : 'Working it out needs a connection');
+    }
+  }
+}
+
+// Saves for one thread run strictly one after another (a PATCH sent while the
+// first insert is still in flight would match no row), and `saved` flips only
+// once the insert has landed, so a failed insert is tried again as an insert.
+// Resolves true when the thread is stored.
+function workSave(t = work) {
+  if (!t || !t.messages.length) return Promise.resolve(false);
+  t.saving = (t.saving || Promise.resolve()).then(async () => {
+    const fields = { messages: t.messages, wrong_models: t.wrong, learned: t.learned,
+      closed_at: t.closed ? (t.closedAt || (t.closedAt = new Date().toISOString())) : null, updated_at: new Date().toISOString() };
+    try {
+      if (!t.saved) {
+        await sbFetch('card_threads', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify({
+          id: t.id, card_key: 'work:' + t.id, card_slug: WORK_SLUG, topic: t.q, card_text: t.topic, ...fields }) });
+        t.saved = true;
+      } else {
+        await sbFetch('card_threads?id=eq.' + t.id, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify(fields) });
+      }
+      return true;
+    } catch (e) { return false; }   // still on screen; the next save tries again
+  });
+  return t.saving;
+}
+
+// Done: write up what he would say he learned, in his words, and offer cards.
+async function workClose() {
+  if (!work || work.busy || work.closed) return;
+  const mine = work;
+  const said = mine.messages.filter(m => m.role === 'user' && !m.hidden);
+  if (!said.length) {
+    // He only read. That is not worked out: keep the thread open so it is not
+    // counted, and so he can come back and chart it himself.
+    workSave(mine);
+    workOpenList();
+    return;
+  }
+  mine.busy = true; mine.closing = true;
+  workRender();
+  try {
+    const d = await callClaude(
+      'Below is a conversation in which a curious adult worked out "' + mine.q + '". HE is the one building the model; '
+      + 'the other voice only checked him.\n\n'
+      + mine.messages.map(m => (m.role === 'user' ? 'HIM: ' : 'CHECK: ') + m.content).join('\n\n')
+      + '\n\nWrite up the close. Return JSON only:\n'
+      + '{"learned":[2 to 4 sentences, first person, each one thing he would now say he learned. Use HIS vocabulary and '
+      + 'phrasing from his own turns wherever he had it right; do not upgrade his words into textbook terms],\n'
+      + '"cards":[1 to 3 flashcards of checkable facts or mechanisms from this, {"front":"a clean cue or short question",'
+      + '"back":"one or two plain sentences"}. Nothing motivational],\n'
+      + '"wrong":[each mistaken belief he held on the way, one plain sentence each, worded as he would have stated it '
+      + 'while he believed it. Empty if he held none]}',
+      { max_tokens: 900 });
+    mine.learned = workList(d && d.learned).slice(0, 4);
+    mine.cards = (Array.isArray(d && d.cards) ? d.cards : []).filter(c => c && c.front && c.back)
+      .map(c => ({ front: String(c.front).trim(), back: String(c.back).trim(), state: '' })).slice(0, 3);
+    workList(d && d.wrong).forEach(w => { if (!mine.wrong.some(x => x.toLowerCase() === w.toLowerCase())) mine.wrong.push(w); });
+    if (!mine.learned.length) throw new Error('empty write-up');
+  } catch (e) {
+    // Not closed: the thread stays open and Done can be tapped again.
+    mine.busy = false; mine.closing = false;
+    if (work === mine) workRender();
+    const kept = await workSave(mine);
+    showToast(navigator.onLine ? 'Couldn\'t write it up. Tap Done to try again.' : 'Writing it up needs a connection');
+    if (!kept && navigator.onLine) showToast('Couldn\'t save this thread yet', 4000);
+    return;
+  }
+  mine.busy = false; mine.closing = false; mine.closed = true;
+  if (work === mine) workRender();
+  await workSave(mine);
+  workLoadClosed().catch(() => {});
+}
+
+// A question nobody answered stays a question forever otherwise: research
+// only ever fired once, from the Add screen, with its errors swallowed. Fill
+// at most two unanswered ones a day, behind a sitting.
+function lulBackfill() {
+  if (!hasSession() || !navigator.onLine) return;
+  const DAY = 'break_lul_backfill', TRIES = 'break_lul_tries', MAX_TRIES = 2;
+  try { if (localStorage.getItem(DAY) === localDateStr()) return; } catch (e) {}
+  lulFetch().then(async rows => {
+    // The day is spent only once the list has actually been read.
+    try { localStorage.setItem(DAY, localDateStr()); } catch (e) {}
+    let tries = {};
+    try { tries = JSON.parse(localStorage.getItem(TRIES) || '{}') || {}; } catch (e) {}
+    // A question that has failed twice is left for "Look it up now", so one
+    // the model cannot answer does not block every newer one behind it.
+    const empty = (rows || []).filter(r => r && r.id && r.question && !r.answer && !r.tl_dr && (tries[r.id] || 0) < MAX_TRIES).slice(0, 2);
+    for (const r of empty) {
+      tries[r.id] = (tries[r.id] || 0) + 1;
+      try { localStorage.setItem(TRIES, JSON.stringify(tries)); } catch (e) {}
+      await lulResearch(r.id, r.question);
+    }
+    if (empty.length) updateLulBadge();
+  }).catch(() => {});
+}
+
+document.addEventListener('click', async e => {
+  if (e.target.closest('#lib-work')) { workOpenList(); return; }
+  if (e.target.closest('#work-back')) { if (work && !work.closed && work.messages.length) workSave(work); if (work) workOpenList(); else showScreen('home'); return; }
+  if (e.target.closest('[data-work-other]')) {
+    workOfferAt++;
+    // Past midnight the day's list is gone: fetch the new one instead of blanking the offer.
+    if (workTopicsCached()) workOfferPaint(); else workTopics().then(workOfferPaint).catch(() => {});
+    return;
+  }
+  const go = e.target.closest('[data-work-go]');
+  if (go) {
+    const shown = go.closest('[data-work-offer]')?.querySelector('[data-work-q]');
+    if (!shown) return;
+    workStart({ q: shown.dataset.workQ, topic: shown.dataset.workTopic }, go.dataset.workGo);
+    return;
+  }
+  const open = e.target.closest('[data-work-open]');
+  if (open) { const r = workListRows[Number(open.dataset.workOpen)]; if (r) workResume(r); return; }
+  const act = e.target.closest('[data-work-act]');
+  if (act && work) {
+    const kind = act.dataset.workAct;
+    if (kind === 'done') { workClose(); return; }
+    if (kind === 'back') { workOpenList(); return; }
+    if (kind === 'park') {
+      const mine = work;
+      act.disabled = true;
+      let rows = null;
+      try { rows = await lulCreate(mine.q); }
+      catch (err) { act.disabled = false; showToast('Couldn\'t park that'); return; }
+      const id = Array.isArray(rows) ? rows[0] && rows[0].id : rows && rows.id;
+      if (id) lulResearch(id, mine.q);
+      updateLulBadge();
+      showToast('Parked in Look-ups');
+      workSave(mine);
+      if (work === mine) workOpenList();
+      return;
+    }
+  }
+  const ca = e.target.closest('[data-work-card-act]');
+  if (ca && work) {
+    const i = Number(ca.closest('[data-work-card]').dataset.workCard);
+    const c = work.cards[i];
+    if (!c || c.state) return;
+    const kind = ca.dataset.workCardAct;
+    const src = 'Worked out: ' + (work.topic || work.q);
+    if (kind === 'skip') { c.state = 'Skipped'; workRender(); return; }
+    if (kind === 'keep') {
+      ca.disabled = true;
+      try { await srsCreate(c.front, c.back, src); c.state = 'Kept'; libAt = 0; }
+      catch (err) { showToast('Couldn\'t save that card'); }
+      workRender();
+      return;
+    }
+    // Edit: the same preview every other offered card goes through. Saved only on its Save.
+    openRememberPreview({ kind: 'Work it out', rawFront: c.front, rawBack: c.back, srsSource: src,
+      onSaved: () => { c.state = 'Kept'; libAt = 0; if (work) workRender(); } }, c);
+  }
+});
+document.getElementById('work-ask')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const el = document.getElementById('work-input');
+  if (!work || work.busy || work.closed || !el.value.trim()) return;   // keep what he typed until it can go
+  const text = el.value;
+  el.value = '';
+  workSend(text);
+});
+// Library count: how many you have worked out, never how many are waiting.
+document.addEventListener('screenchange', e => {
+  if (e.detail !== 'home' || !hasSession()) return;
+  sbCount('card_threads?card_slug=eq.' + WORK_SLUG + '&closed_at=not.is.null').then(n => {
+    const el = document.getElementById('lib-work-n');
+    if (el) el.textContent = n ? String(n) : '';
+  }).catch(() => {});
+});
+
 // ── Today's Five ──────────────────────────────────────────────────────────
 // A sitting that ends (Nate, 2026-11-27). Flashcards, a game when a followed
 // topic has one (2026-11-29), one step on a journey, one new arrival, then a
@@ -12512,6 +12989,9 @@ function fiveEndHtml(d) {
   return '<div class="ai-single flow-mark five-end">' +
     '<div class="main-text">' + esc(d.text) + '</div>' +
     '<div class="flow-next" data-five-tomorrow>' + esc(d.tomorrow || '') + '</div>' +
+    // Rendered with the card when today's topics are already in; workOfferPaint
+    // fills it later when they arrive after the card was mounted.
+    (() => { const t = workTopicsCached() || []; return '<div class="work-offer" data-work-offer data-no-flip' + (t.length ? '>' + workOfferHtml(t) : ' hidden>') + '</div>'; })() +
     '<div class="five-acts" data-no-flip>' +
       '<button class="five-act" data-five-more="1">Five more</button>' +
       '<button class="five-act" data-five-wander="1">Wander</button>' +
@@ -12532,11 +13012,14 @@ async function fivePlan() {
   try { await shelfSweep(); } catch (e) {}
   const leadId = fiveLead; fiveLead = null;
   try { await journeySetlist1129(); } catch (e) {}
+  workTopics().then(workOfferPaint).catch(() => {});   // the sixth, optional card: never awaited
+  lulBackfill();
   const [due, shelf, step, lead] = await Promise.all([
     srsGetDue().catch(() => []),
     shelfGet(FIVE_SIZE).catch(() => []),
     (typeof jrnyNextStep === 'function' ? jrnyNextStep() : Promise.resolve(null)).catch(() => null),
     leadId ? sbFetch('flashcards?id=eq.' + encodeURIComponent(leadId)).then(r => (r && r[0]) || null).catch(() => null) : null,
+    workLoadClosed().catch(() => {}),     // closed threads, for the game slot (read below by gameDeal)
   ]);
   if (five !== mine || !feedOpen || !flowFive()) return;
   const seen = fiveSeenToday();
@@ -12588,6 +13071,7 @@ async function fivePlan() {
   try { ladderWarmQueue(cards.filter(c => !c._peek)); } catch (e) {}
   feedFill();
   flowRenderRail();
+  workOfferPaint();
 }
 
 // ── Games ─────────────────────────────────────────────────────────────────
@@ -12763,6 +13247,99 @@ const GAME_SETS = [{
     return made || GAME_MAKERS.event();
   },
 }];
+// Clouds: the ten questions from the debrief of Nate's clouds conversation
+// (its section 10), word for word. The wrong options are his own earlier
+// models, so a wrong pick shows which old picture came back. Three formats:
+// pick, order, and "say" (explain or predict to yourself, then check; nothing
+// is graded). Dealt once each before any repeats. Deals while the weather
+// journey is followed.
+const GAME_CLOUDS = [
+  { type: 'say', q: 'In your own words: why is "warm air holds more water" a misleading way to put it?',
+    note: 'The air isn\'t holding anything. Warmer water molecules move faster, so more of them escape and stay free as vapor before evaporation and condensation balance out. It would happen even with no air.' },
+  { type: 'pick', q: 'A cold can of soda "sweats" on a humid day. Where does the water come from?',
+    options: ['The cold squeezes water out of the air, like wringing a sponge', 'Vapor already in the room cools at the can\'s surface and condenses',
+      'The cold pulls hydrogen and oxygen out of the air and joins them into water', 'Water seeps through the metal'], answer: 1,
+    note: 'Vapor already in the room cools at the can and condenses. The sponge and the "grabbing hydrogen and oxygen" answers are two models you started with.' },
+  { type: 'say', q: 'Predict: you seal a jar half full of room-temperature water and leave it for a week. What happens to the water level, and why does it stop changing?',
+    note: 'It drops a tiny bit, then holds steady. Vapor builds up until as many molecules climb back on as fall off: saturation.' },
+  { type: 'order', q: 'Put these in order, first to last.',
+    options: ['Droplets merge and grow', 'The sun warms a puddle and water evaporates', 'Drops get too heavy for the updraft', 'Rising air expands and cools',
+      'Vapor condenses onto dust or salt', 'Warm, moist air rises', 'Condensation releases heat and boosts the updraft'],
+    order: [1, 5, 3, 4, 6, 0, 2],
+    note: 'Puddle evaporates, warm moist air rises, it expands and cools, vapor condenses onto dust or salt, that releases heat and boosts the updraft, droplets merge, drops get too heavy.' },
+  { type: 'pick', q: 'Why does rising air cool?',
+    options: ['It reaches colder air higher up and loses heat to it', 'It expands in lower pressure and spends its own energy pushing outward',
+      'It\'s farther from the warm ground, like a sliced steak cooling off', 'The water vapor inside absorbs the heat'], answer: 1,
+    note: 'It expands in lower pressure and spends its own energy pushing outward. Losing heat to colder air was your first version; the sliced steak was the second.' },
+  { type: 'say', q: 'In your own words: when vapor condenses in a cloud, where does the released heat actually come from?',
+    note: 'From the molecules snapping back together. The sun\'s energy got stored as separation when they evaporated at the puddle, and it\'s released when the hydrogen bonds re-form. The vapor\'s own temperature barely matters.' },
+  { type: 'say', q: 'Predict: you breathe on a cold window and on a warm one. What do you see on each, and why?',
+    note: 'The cold window fogs and the warm one doesn\'t. Your breath cools below its saturation point only on the cold glass, so the vapor condenses there into tiny droplets.' },
+  { type: 'pick', q: 'What keeps cloud droplets from falling?',
+    options: ['Warm air at the bottom of the cloud heats them back up', 'They\'re tiny, and rising air (updrafts) easily holds them',
+      'They\'re lighter than air', 'Hydrogen bonds attach them to air molecules'], answer: 1,
+    note: 'They\'re tiny, and updrafts easily hold them. "Recaptured by the hot cloud stuff at the bottom" was your first model.' },
+  { type: 'say', q: 'Predict: imagine perfectly clean air with no dust, salt or smoke. How would clouds change?',
+    note: 'They\'d form much later and less often. Brand-new droplets made of only a few molecules tend to evaporate right away, so without seeds the air would have to cool well past saturation first.' },
+  { type: 'pick', q: 'Which cloud is most likely to make lightning?',
+    options: ['A low, gray cloud with steady heavy rain', 'A tall cloud reaching well below freezing, with strong updrafts',
+      'Any cloud whose drops have gotten very big', 'A warm cloud with lots of condensation heat'], answer: 1,
+    note: 'A tall cloud reaching well below freezing, with strong updrafts. Lightning needs ice plus updrafts strong enough to smash ice pieces together and sort the charges. Heavy rain only feels stormy.' },
+];
+GAME_SETS.push({
+  id: 'clouds', chip: 'Clouds',
+  when: chans => (chans || []).some(c => c.status === 'following' && /weather/i.test(c.name || '')),
+  deal: () => {
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem('break_game_clouds') || '[]') || []; } catch (e) {}
+    let left = GAME_CLOUDS.map((_, i) => i).filter(i => !seen.includes(i));
+    if (!left.length) { seen = []; left = GAME_CLOUDS.map((_, i) => i); }
+    const i = left[Math.floor(Math.random() * left.length)];
+    try { localStorage.setItem('break_game_clouds', JSON.stringify(seen.concat([i]))); } catch (e) {}
+    const src = GAME_CLOUDS[i];
+    const d = { type: src.type, q: src.q, note: src.note, options: [] };
+    if (src.type === 'pick') {
+      const right = src.options[src.answer];
+      d.options = gameShuffle(src.options);
+      d.answer = d.options.indexOf(right);
+    } else if (src.type === 'order') {
+      d.options = src.options.slice();
+      d.order = src.order.slice();
+    }
+    return d;
+  },
+});
+// "Say": nothing to mark, the answer is simply shown.
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-game-say]');
+  if (!btn) return;
+  const item = btn.closest('.feed-item');
+  const d = item && item._item && item._item.data;
+  if (!d || item.dataset.answered) return;
+  item.dataset.answered = '1';
+  btn.remove();
+  const after = item.querySelector('.game-after');
+  if (after) { after.textContent = d.note; after.hidden = false; }
+});
+
+// Your own wrong turns as the wrong answers (2026-11-30). Once a Work it out
+// thread is closed it holds what you ended up with and what you believed on
+// the way. Nothing here is written for the game: both sides come from that
+// conversation, so the tempting option is one you actually held.
+GAME_SETS.push({
+  id: 'worked', chip: 'Worked out',
+  when: () => workGamePool().length > 0,
+  deal: () => {
+    const pool = workGamePool();
+    const t = pool[Math.floor(Math.random() * pool.length)];
+    const right = t.learned[Math.floor(Math.random() * t.learned.length)];
+    const options = gameShuffle([right].concat(gameShuffle(t.wrong_models).slice(0, 3)));
+    return {
+      type: 'pick', q: 'You worked out ' + (t.card_text || 'this') + '. Which of these is where you ended up?',
+      options, answer: options.indexOf(right), note: 'The rest are where you started.',
+    };
+  },
+});
 // The item for the Five's game slot, or null when no followed topic has a set.
 function gameDeal(chans) {
   const sets = GAME_SETS.filter(s => { try { return s.when(chans); } catch (e) { return false; } });
@@ -12787,6 +13364,7 @@ CARD_SPECS['game'] = {
     '<div class="chan-opts">' + d.options.map((o, i) =>
       '<button class="chan-opt game-opt" data-game-opt="' + i + '"><span class="game-n"></span>' + esc(o) + '</button>').join('') + '</div>' +
     (d.type === 'order' ? '<div class="due-hint game-how">tap them in order; tap one again to take it back</div>' : '') +
+    (d.type === 'say' ? '<button class="chan-reveal" data-game-say="1">Say it to yourself, then check</button>' : '') +
     '<div class="cq-verdict game-after" hidden></div>' +
   '</div>',
   renderBack: (d) => '<div class="feed-back-kind">' + esc(d._chip || 'Game') + '</div>',
@@ -12843,6 +13421,26 @@ document.addEventListener('click', e => {
 // Dropping = what Unfollow does, plus the course is archived (not deleted).
 // The syllabi are fixed here; lessons are still written lazily, one at a time.
 const JOURNEY_DROP = ['How borders get drawn', 'How American power works', 'The tree of life', 'Latin and Greek roots', 'Language families'];
+// What Nate already worked out about clouds, in his words (the clouds debrief,
+// section 8, plus the analogies that landed in section 5). Standing guidance
+// for the weather journey, so its lessons build on his model instead of
+// teaching it again. The live course row was given the same text directly.
+const WEATHER_GUIDANCE =
+  'He has already worked out how clouds and storms form, in a long conversation. Build on it; do not teach it again from scratch. '
+  + 'Where a lesson touches these, use HIS words:\n'
+  + '- "Air doesn\'t actually hold water. Warm water molecules are just more active, so more of them stay floating around."\n'
+  + '- "Evaporation is two-way. Ants are always falling off the stick and climbing back on, and saturation is when it evens out."\n'
+  + '- "The white stuff from a kettle isn\'t steam. It\'s a tiny cloud. Real steam is the invisible gap right at the spout."\n'
+  + '- "Rising air cools because it expands and spends its own energy pushing outward, like a spray can getting cold. Not like a sliced steak."\n'
+  + '- "Droplets need a seed, a speck of dust or salt, like champagne bubbles forming on a scratch."\n'
+  + '- "Condensing releases a crazy amount of heat. It\'s the magnets snapping back together, and that\'s what keeps a storm cloud rising."\n'
+  + '- "Rain isn\'t the cold top of the cloud. Droplets keep merging until they\'re too heavy for the updraft, then the rain-cooled air sinking kills the storm."\n'
+  + '- "Lightning is the same energy chain one more step down: updrafts smash ice together and sort the charges."\n'
+  + 'Analogies that landed, reuse them: ants on a stick (evaporation and saturation), magnets snapping together (condensation releasing heat), '
+  + 'a spray can getting cold (air cooling as it expands), a hot air balloon (a cloud lifted by its own heat). '
+  + 'Never use the sponge picture of air holding water, or a sliced steak for this kind of cooling. '
+  + 'One analogy per lesson, never a menu. Pair every number with a comparison (condensing a gram of vapor gives off about 2,260 joules; warming that gram 1°C takes about 4).';
+
 const JOURNEY_ADD = [{
   title: 'The Sun and space', shape: 'process',
   summary: 'How the Sun works, what it does to Earth, and how the rest of the sky fits around it.',
@@ -12861,7 +13459,7 @@ const JOURNEY_ADD = [{
     ['How the Sun ends', 'Five billion years out: red giant, then a white dwarf'],
   ],
 }, {
-  title: 'How weather works', shape: 'process',
+  title: 'How weather works', shape: 'process', guidance: WEATHER_GUIDANCE,
   summary: 'The machine behind a forecast: heat, pressure, spin, water, and the storms they build.',
   capstonePrompt: 'Explain why weather happens at all, and walk through how one storm forms and moves.',
   units: [
@@ -12918,7 +13516,7 @@ async function journeySetlist1129() {
     if (!course) {
       const plan = { title: j.title, shape: j.shape, summary: j.summary, capstonePrompt: j.capstonePrompt, source: null, canonical: false,
         units: j.units.map(u => ({ title: u[0], one_line: u[1], facts: null })) };
-      course = await coCommitPlan(plan, null, null, null);
+      course = await coCommitPlan(plan, null, null, j.guidance || null);
     }
     await chanCreate({ name: j.title, course_id: course.id, seeded_from: 'topic' });
   }
@@ -14536,7 +15134,12 @@ async function cuQuickFeedback(kind, btn) {
 }
 
 async function coAppendGuidance(course, line) {
-  const next = [course.guidance || '', line].filter(Boolean).join('\n').trim().slice(0, 2000);
+  // 2,000 characters of steer on top of whatever the course started with: a
+  // course seeded with standing guidance (the weather journey carries 1,700)
+  // would otherwise have his newest line cut off mid-sentence.
+  const base = course.guidance || '';
+  const room = Math.max(2000, base.length + 2000);
+  const next = [base, line].filter(Boolean).join('\n').trim().slice(0, room);
   course.guidance = next;
   try {
     await coUpdate(course.id, { guidance: next });

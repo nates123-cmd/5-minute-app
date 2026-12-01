@@ -47,6 +47,10 @@ progress bars, encouragement copy), it is wrong.**
 - **Doors are hairline rows**, the step's title in sans 600 on the left, its role
   (`ONWARD`, `DEEPER`, `SIDEWAYS`) as small caps chrome on the right. A door you did
   not take is dimmed, never struck through: it stays open on the trail.
+- **Work it out** is a plain thread, not a chat app: no bubbles, no avatars. His turns are
+  white sans 700, replies are muted body text, both left-aligned. The ending card may carry
+  one offer block (small caps label, the question in sans 700, Chart it as the one white
+  fill). What he learned is set in the serif because he wrote it; where he started is faint.
 - **Home is a library.** One white fill (Today's five), Capture outlined, then
   hairline rows: shelves with a faint count, Journeys, Look-ups, Dives, Wander. A shelf
   count is how much you have saved, not how much is due.

@@ -202,7 +202,10 @@ The app had no way to end and opened on a countdown from 207, so it stopped bein
   (`srsQueueOverride`), so browsing never writes an early grade.
 - **Games (2026-11-29).** One slot of the Five (the third) is a `game` card when a
   followed topic has a set in `GAME_SETS` (`when(chans)` gates it; no set, no slot, the
-  sitting is as before). Questions come from fixed lists, never a model. The first set
+  sitting is as before). Questions come from fixed lists, never a model, with one
+  deliberate exception: the `worked` set (see Work it out), whose right and wrong answers
+  both come from a conversation Nate had, so the wrong ones are models he really held.
+  Never add another model-written set. The first set
   is the US presidents: `GAME_PRESIDENTS` (Wikidata Q11696 with full term dates; add the
   next president by hand) and `GAME_PRES_EVENTS` (a dated event is matched to a
   president by date in `gamePresOn`, never by memory). `GAME_MAKERS` = `year`, `event`,
@@ -223,6 +226,50 @@ The app had no way to end and opened on a countdown from 207, so it stopped bein
 - Tests: `tests/five.spec.js` + `tests/five-stub.js`. `tests/helper.js` pins the old
   defaults (mixed Flow, Wander open) for every older suite; a test opts into the new
   ones by setting `break_flow_order` / `break_home_wander` itself.
+
+## Work it out (2026-11-30)
+Nate wants more conversations like one he had about clouds: he built the model, the other
+side checked it. See the `// ── Work it out` block in `index.html`.
+- **Offer**: "Do you understand how ___ works?" with Chart it / Not yet, show me / A different
+  one. It sits inside the Five's ending card (`[data-work-offer]`, so the ending is still the
+  last card) and on the library row "Work it out" (`#screen-work`, `workOpenList`). Three
+  topics a day from `workTopics()`: one model call, made behind a sitting and never awaited,
+  cached in `localStorage.break_work_topics`. Phrased from something visible, never a
+  syllabus heading.
+- **Thread**: `workSend` posts to the Claude proxy with `workSystem()` = the topic +
+  `WORK_RULES` (verdict word first, his correct parts in his words, one fix, one analogy,
+  numbers with a comparison, a kicker, never a question). Replies come back as JSON
+  `{verdict, reply, wrong}`; `wrong` is a mistaken belief he held that turn. Park files the
+  question in Look-ups; Done closes.
+- **`WORK_RULES` is section 9 of the clouds debrief**, its ten rules in priority order.
+  Replies may use `**bold**` lead-ins (rule 10); `workMd` renders only that. The debrief is
+  on the Beelink under `~/.claude/uploads/` ("Debrief the clouds conversation").
+- **Clouds game set** (`GAME_CLOUDS`, set id `clouds`): the debrief's ten quiz questions word
+  for word, dealt while the weather journey is followed, each once before repeats
+  (`break_game_clouds`). Adds game type `say` (explain or predict to yourself, then check;
+  never graded) beside `pick` and `order`.
+- **`WEATHER_GUIDANCE`**: his eight takeaways and the analogies that landed, as standing
+  guidance on the "How weather works" course (also written to the live row on 11/30).
+- **Close** (`workClose`): one call writes "what you'd say you learned" in his phrasing, up
+  to three cards, and the wrong models. Cards are **offered** (Keep / Edit / Skip); nothing
+  is saved without a tap. Done after only reading writes nothing up and leaves the thread
+  OPEN (not counted, can be charted later). A failed write-up also leaves it open, so Done
+  can be tapped again; `closed_at` is stamped only after a write-up with something learned.
+- **Saves** (`workSave`) run one at a time per thread and flip `saved` only once the insert
+  lands. A started topic is dropped from the day's list so it cannot open a second thread.
+  The offer's buttons act on the topic shown (`data-work-q`), not on the cache.
+- `coAppendGuidance` caps his own steer at 2,000 characters ON TOP of whatever guidance a
+  course started with (the weather journey's standing text is about 1,700).
+- **Storage**: `card_threads` rows with `card_slug = 'work-out'`, plus `wrong_models`,
+  `learned`, `closed_at` (columns ALREADY APPLIED to prod, additive).
+- **Game slot**: `GAME_SETS` entry `worked` deals a closed thread as a question whose right
+  answer is one of `learned` and whose wrong answers are his `wrong_models`. Needs both.
+- **Look-up backfill** (`lulBackfill`): research used to fire once, from the Add screen, with
+  errors swallowed, so a failed or off-app question stayed unanswered forever. Now up to two
+  unanswered pending questions are researched behind a sitting, once a day per device. A
+  question that fails twice (`break_lul_tries`) is left for "Look it up now" so it cannot
+  block newer ones. Migration `supabase/migrations/20261130_work_it_out.sql`.
+- Never reuse the Crux prompt here. Tests: `tests/work.spec.js` (stub option `claude: true`).
 
 ## Boot
 `boot()` opens **Today's Five** straight away (a Flow in `five` order), not home. Home is the **Break** wordmark in the feed's top-left; opening at `#home` lands on home (the Playwright helper `boot(page)` defaults to `/#home`; pass `'/'` to test the real boot).
