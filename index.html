@@ -12620,7 +12620,7 @@ function workTopics() {
 function workOfferHtml(topics) {
   const t = topics[workOfferAt % topics.length];
   return '<div class="work-label">Work it out</div>' +
-    '<div class="work-q">' + esc(t.q) + '</div>' +
+    '<div class="work-q" data-work-q="' + esc(t.q) + '" data-work-topic="' + esc(t.topic) + '">' + esc(t.q) + '</div>' +
     '<div class="work-btns">' +
       '<button class="work-btn is-fill" data-work-go="chart">Chart it</button>' +
       '<button class="work-btn" data-work-go="show">Not yet, show me</button>' +
@@ -12675,6 +12675,12 @@ let workListRows = [];
 
 function workStart(t, mode) {
   work = { id: crypto.randomUUID(), saved: false, q: t.q, topic: t.topic, messages: [], wrong: [], learned: [], cards: [], closed: false, busy: false };
+  // Taken: drop it from today's list so the offer moves on and cannot start a second thread on it.
+  try {
+    const left = (workTopicsCached() || []).filter(x => x.q !== t.q);
+    localStorage.setItem(WORK_TOPICS_KEY, JSON.stringify({ d: localDateStr(), topics: left }));
+    workOfferAt = 0;
+  } catch (e) {}
   showScreen('work');
   workRender();
   if (mode === 'show') workSend('Not yet. Show me how it works.', true);
@@ -12722,18 +12728,18 @@ function workCloseHtml() {
     '<div class="work-acts" style="margin-top:22px"><button class="work-link" data-work-act="back">Back to the library</button></div>';
 }
 
-function workSystem() {
+function workSystem(t = work) {
   return 'You are helping one curious adult work out how something works by building his own model of it. '
     + 'He says what he thinks; you check it. This is his conversation, not a lesson.\n\n'
-    + 'What he is working out: "' + work.q + '"' + (work.topic ? ' (' + work.topic + ')' : '') + '\n\n'
+    + 'What he is working out: "' + t.q + '"' + (t.topic ? ' (' + t.topic + ')' : '') + '\n\n'
     + WORK_RULES
     + '\nReturn JSON only, nothing around it: {"verdict":"right|close|partly|reverse|na",'
     + '"reply":"<what he reads, following every rule>",'
     + '"wrong":"<if he stated a mistaken belief this turn, that belief in one plain sentence as he would have put it; otherwise an empty string>"}';
 }
 // Assistant turns go back to the model in the shape it was asked to answer in.
-function workHistory() {
-  return work.messages.map(m => m.role === 'assistant'
+function workHistory(t = work) {
+  return t.messages.map(m => m.role === 'assistant'
     ? { role: 'assistant', content: JSON.stringify({ verdict: m.verdict || 'na', reply: m.content, wrong: m.wrong || '' }) }
     : { role: 'user', content: m.content });
 }
@@ -12759,7 +12765,7 @@ async function workSend(text, hidden) {
     const res = await fetch(SB_URL + '/functions/v1/claude', {
       method: 'POST',
       headers: await claudeHeaders(),
-      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1100, system: workSystem(), messages: workHistory() }),
+      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1100, system: workSystem(mine), messages: workHistory(mine) }),
     });
     if (!res.ok) throw new Error('Claude proxy ' + res.status);
     const data = await res.json();
@@ -12781,19 +12787,27 @@ async function workSend(text, hidden) {
   }
 }
 
-async function workSave(t = work) {
-  if (!t || !t.messages.length) return;
-  const fields = { messages: t.messages, wrong_models: t.wrong, learned: t.learned,
-    closed_at: t.closed ? (t.closedAt || (t.closedAt = new Date().toISOString())) : null, updated_at: new Date().toISOString() };
-  try {
-    if (!t.saved) {
-      t.saved = true;
-      await sbFetch('card_threads', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify({
-        id: t.id, card_key: 'work:' + t.id, card_slug: WORK_SLUG, topic: t.q, card_text: t.topic, ...fields }) });
-    } else {
-      await sbFetch('card_threads?id=eq.' + t.id, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify(fields) });
-    }
-  } catch (e) { /* still on screen; it just is not kept */ }
+// Saves for one thread run strictly one after another (a PATCH sent while the
+// first insert is still in flight would match no row), and `saved` flips only
+// once the insert has landed, so a failed insert is tried again as an insert.
+// Resolves true when the thread is stored.
+function workSave(t = work) {
+  if (!t || !t.messages.length) return Promise.resolve(false);
+  t.saving = (t.saving || Promise.resolve()).then(async () => {
+    const fields = { messages: t.messages, wrong_models: t.wrong, learned: t.learned,
+      closed_at: t.closed ? (t.closedAt || (t.closedAt = new Date().toISOString())) : null, updated_at: new Date().toISOString() };
+    try {
+      if (!t.saved) {
+        await sbFetch('card_threads', { method: 'POST', prefer: 'return=minimal', body: JSON.stringify({
+          id: t.id, card_key: 'work:' + t.id, card_slug: WORK_SLUG, topic: t.q, card_text: t.topic, ...fields }) });
+        t.saved = true;
+      } else {
+        await sbFetch('card_threads?id=eq.' + t.id, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify(fields) });
+      }
+      return true;
+    } catch (e) { return false; }   // still on screen; the next save tries again
+  });
+  return t.saving;
 }
 
 // Done: write up what he would say he learned, in his words, and offer cards.
@@ -12801,8 +12815,10 @@ async function workClose() {
   if (!work || work.busy || work.closed) return;
   const mine = work;
   const said = mine.messages.filter(m => m.role === 'user' && !m.hidden);
-  if (!said.length) {                       // he only read: nothing of his to write up
-    if (mine.messages.length) { mine.closed = true; workSave(mine); }
+  if (!said.length) {
+    // He only read. That is not worked out: keep the thread open so it is not
+    // counted, and so he can come back and chart it himself.
+    workSave(mine);
     workOpenList();
     return;
   }
@@ -12825,8 +12841,15 @@ async function workClose() {
     mine.cards = (Array.isArray(d && d.cards) ? d.cards : []).filter(c => c && c.front && c.back)
       .map(c => ({ front: String(c.front).trim(), back: String(c.back).trim(), state: '' })).slice(0, 3);
     workList(d && d.wrong).forEach(w => { if (!mine.wrong.some(x => x.toLowerCase() === w.toLowerCase())) mine.wrong.push(w); });
+    if (!mine.learned.length) throw new Error('empty write-up');
   } catch (e) {
-    showToast('Couldn\'t write it up. The thread is saved.');
+    // Not closed: the thread stays open and Done can be tapped again.
+    mine.busy = false; mine.closing = false;
+    if (work === mine) workRender();
+    const kept = await workSave(mine);
+    showToast(navigator.onLine ? 'Couldn\'t write it up. Tap Done to try again.' : 'Writing it up needs a connection');
+    if (!kept && navigator.onLine) showToast('Couldn\'t save this thread yet', 4000);
+    return;
   }
   mine.busy = false; mine.closing = false; mine.closed = true;
   if (work === mine) workRender();
@@ -12839,10 +12862,21 @@ async function workClose() {
 // at most two unanswered ones a day, behind a sitting.
 function lulBackfill() {
   if (!hasSession() || !navigator.onLine) return;
-  try { if (localStorage.getItem('break_lul_backfill') === localDateStr()) return; localStorage.setItem('break_lul_backfill', localDateStr()); } catch (e) {}
+  const DAY = 'break_lul_backfill', TRIES = 'break_lul_tries', MAX_TRIES = 2;
+  try { if (localStorage.getItem(DAY) === localDateStr()) return; } catch (e) {}
   lulFetch().then(async rows => {
-    const empty = (rows || []).filter(r => r && r.id && r.question && !r.answer && !r.tl_dr).slice(0, 2);
-    for (const r of empty) await lulResearch(r.id, r.question);
+    // The day is spent only once the list has actually been read.
+    try { localStorage.setItem(DAY, localDateStr()); } catch (e) {}
+    let tries = {};
+    try { tries = JSON.parse(localStorage.getItem(TRIES) || '{}') || {}; } catch (e) {}
+    // A question that has failed twice is left for "Look it up now", so one
+    // the model cannot answer does not block every newer one behind it.
+    const empty = (rows || []).filter(r => r && r.id && r.question && !r.answer && !r.tl_dr && (tries[r.id] || 0) < MAX_TRIES).slice(0, 2);
+    for (const r of empty) {
+      tries[r.id] = (tries[r.id] || 0) + 1;
+      try { localStorage.setItem(TRIES, JSON.stringify(tries)); } catch (e) {}
+      await lulResearch(r.id, r.question);
+    }
     if (empty.length) updateLulBadge();
   }).catch(() => {});
 }
@@ -12850,12 +12884,17 @@ function lulBackfill() {
 document.addEventListener('click', async e => {
   if (e.target.closest('#lib-work')) { workOpenList(); return; }
   if (e.target.closest('#work-back')) { if (work && !work.closed && work.messages.length) workSave(work); if (work) workOpenList(); else showScreen('home'); return; }
-  if (e.target.closest('[data-work-other]')) { workOfferAt++; workOfferPaint(); return; }
+  if (e.target.closest('[data-work-other]')) {
+    workOfferAt++;
+    // Past midnight the day's list is gone: fetch the new one instead of blanking the offer.
+    if (workTopicsCached()) workOfferPaint(); else workTopics().then(workOfferPaint).catch(() => {});
+    return;
+  }
   const go = e.target.closest('[data-work-go]');
   if (go) {
-    const topics = workTopicsCached() || [];
-    if (!topics.length) return;
-    workStart(topics[workOfferAt % topics.length], go.dataset.workGo);
+    const shown = go.closest('[data-work-offer]')?.querySelector('[data-work-q]');
+    if (!shown) return;
+    workStart({ q: shown.dataset.workQ, topic: shown.dataset.workTopic }, go.dataset.workGo);
     return;
   }
   const open = e.target.closest('[data-work-open]');
@@ -12866,16 +12905,17 @@ document.addEventListener('click', async e => {
     if (kind === 'done') { workClose(); return; }
     if (kind === 'back') { workOpenList(); return; }
     if (kind === 'park') {
+      const mine = work;
       act.disabled = true;
-      try {
-        const rows = await lulCreate(work.q);
-        const id = Array.isArray(rows) ? rows[0] && rows[0].id : rows && rows.id;
-        if (id) lulResearch(id, work.q);
-        updateLulBadge();
-        showToast('Parked in Look-ups');
-        workSave(work);
-        workOpenList();
-      } catch (err) { act.disabled = false; showToast('Couldn\'t park that'); }
+      let rows = null;
+      try { rows = await lulCreate(mine.q); }
+      catch (err) { act.disabled = false; showToast('Couldn\'t park that'); return; }
+      const id = Array.isArray(rows) ? rows[0] && rows[0].id : rows && rows.id;
+      if (id) lulResearch(id, mine.q);
+      updateLulBadge();
+      showToast('Parked in Look-ups');
+      workSave(mine);
+      if (work === mine) workOpenList();
       return;
     }
   }
@@ -12902,6 +12942,7 @@ document.addEventListener('click', async e => {
 document.getElementById('work-ask')?.addEventListener('submit', e => {
   e.preventDefault();
   const el = document.getElementById('work-input');
+  if (!work || work.busy || work.closed || !el.value.trim()) return;   // keep what he typed until it can go
   const text = el.value;
   el.value = '';
   workSend(text);
@@ -12973,12 +13014,12 @@ async function fivePlan() {
   try { await journeySetlist1129(); } catch (e) {}
   workTopics().then(workOfferPaint).catch(() => {});   // the sixth, optional card: never awaited
   lulBackfill();
-  await workLoadClosed().catch(() => {});
   const [due, shelf, step, lead] = await Promise.all([
     srsGetDue().catch(() => []),
     shelfGet(FIVE_SIZE).catch(() => []),
     (typeof jrnyNextStep === 'function' ? jrnyNextStep() : Promise.resolve(null)).catch(() => null),
     leadId ? sbFetch('flashcards?id=eq.' + encodeURIComponent(leadId)).then(r => (r && r[0]) || null).catch(() => null) : null,
+    workLoadClosed().catch(() => {}),     // closed threads, for the game slot (read below by gameDeal)
   ]);
   if (five !== mine || !feedOpen || !flowFive()) return;
   const seen = fiveSeenToday();
@@ -15077,7 +15118,12 @@ async function cuQuickFeedback(kind, btn) {
 }
 
 async function coAppendGuidance(course, line) {
-  const next = [course.guidance || '', line].filter(Boolean).join('\n').trim().slice(0, 2000);
+  // 2,000 characters of steer on top of whatever the course started with: a
+  // course seeded with standing guidance (the weather journey carries 1,700)
+  // would otherwise have his newest line cut off mid-sentence.
+  const base = course.guidance || '';
+  const room = Math.max(2000, base.length + 2000);
+  const next = [base, line].filter(Boolean).join('\n').trim().slice(0, room);
   course.guidance = next;
   try {
     await coUpdate(course.id, { guidance: next });

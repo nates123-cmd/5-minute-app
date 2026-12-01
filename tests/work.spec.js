@@ -211,12 +211,13 @@ test('a "say" question shows its answer on a tap and marks nothing right or wron
   await stubFive(page);
   await boot(page);
   await page.evaluate(() => {
-    openFeed();
     const src = GAME_CLOUDS[0];
     const item = { slug: 'game', key: 'game:clouds:test', data: { type: 'say', q: src.q, note: src.note, options: [], set: 'clouds', _chip: 'Clouds' } };
     const node = feedItemNode(item);
     node._item = item;
-    document.getElementById('feed-track').prepend(node);
+    // On the page itself, not in the live feed: the feed re-renders its track
+    // and would take the card with it. The click handler only needs .feed-item.
+    document.body.prepend(node);
     window.__node = node;
   });
   const card = page.locator('.feed-item[data-slug="game"]').first();
@@ -236,4 +237,42 @@ test('the weather journey carries what he already worked out, in his words', asy
   expect(g).toContain('magnets snapping back together');
   expect(g).toContain('like a spray can getting cold');
   expect(g).toContain('One analogy per lesson, never a menu.');
+});
+
+test('a failed write-up leaves the thread open so Done can be tried again', async ({ page }) => {
+  await stubFive(page, { claude: true });
+  await boot(page, '/');
+  await reachEnd(page);
+  await page.evaluate(() => document.querySelector('[data-work-go="chart"]').click());
+  await page.locator('#work-input').fill('Steam escaping makes the noise.');
+  await page.locator('#work-send').click();
+  await expect(page.locator('.deeper-msg.is-a')).toHaveCount(1);
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.__failClose = true;
+    window.fetch = async (url, opts = {}) => (window.__failClose && String(opts.body || '').includes('Write up the close'))
+      ? new Response('nope', { status: 500 }) : real(url, opts);
+  });
+  await page.evaluate(() => document.querySelector('[data-work-act="done"]').click());
+  await expect(page.locator('[data-work-act="done"]')).toBeVisible();      // still open
+  await expect(page.locator('#work-ask')).toBeVisible();
+  await expect(page.locator('.work-learned')).toHaveCount(0);
+  const stamped = await page.evaluate(() => window.__sb.filter(c => c.path.startsWith('card_threads') && c.method !== 'GET')
+    .map(c => JSON.parse(c.body).closed_at).filter(Boolean).length);
+  expect(stamped).toBe(0);
+  await page.evaluate(() => { window.__failClose = false; document.querySelector('[data-work-act="done"]').click(); });
+  await expect(page.locator('.work-learned')).toHaveCount(1);
+});
+
+test('words typed while a reply is being checked are kept, and a started topic is not offered again', async ({ page }) => {
+  await stubFive(page, { claude: true });
+  await boot(page, '/');
+  await reachEnd(page);
+  await page.evaluate(() => document.querySelector('[data-work-go="chart"]').click());
+  await page.evaluate(() => { work.busy = true; });
+  await page.locator('#work-input').fill('my next thought');
+  await page.locator('#work-send').click();
+  await expect(page.locator('#work-input')).toHaveValue('my next thought');
+  const left = await page.evaluate(() => JSON.parse(localStorage.getItem('break_work_topics')).topics.map(t => t.q));
+  expect(left).toEqual(['Do you understand why a contrail forms?']);
 });
