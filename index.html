@@ -14516,7 +14516,8 @@ async function coCommitPlan(plan, brief, intake, guidance) {
     facts: u.facts && u.facts.length ? u.facts : null,
     sources: plan.source ? [plan.source] : null,
   }));
-  rows.push(coCapstoneRow(course, rows.length + 1));
+  // PostgREST bulk inserts need every row to carry the same keys (PGRST102).
+  rows.push(Object.assign({ facts: null, sources: null }, coCapstoneRow(course, rows.length + 1)));
   await cuCreateMany(rows);
   return course;
 }
